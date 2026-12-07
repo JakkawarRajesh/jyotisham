@@ -1,0 +1,47 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+
+  * {
+    border-color: rgba(31, 27, 22, 0.08);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.ease-craft {
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Independent warm-parchment scrollbars for split sidebar and main panes */
+@media (min-width: 1024px) {
+  aside,
+  main {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(31, 27, 22, 0.22) transparent;
+  }
+
+  aside::-webkit-scrollbar,
+  main::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  aside::-webkit-scrollbar-thumb,
+  main::-webkit-scrollbar-thumb {
+    background-color: rgba(31, 27, 22, 0.2);
+    border-radius: 9999px;
+  }
+
+  aside::-webkit-scrollbar-thumb:hover,
+  main::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(31, 27, 22, 0.35);
+  }
+}

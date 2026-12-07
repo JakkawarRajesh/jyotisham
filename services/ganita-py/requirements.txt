@@ -1,0 +1,5 @@
+fastapi>=0.115.0
+uvicorn>=0.34.0
+pyswisseph>=2.10.3.2
+pydantic>=2.10.0
+python-dateutil>=2.9.0

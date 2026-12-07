@@ -1,0 +1,24 @@
+{
+  "name": "jyotisham-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Classical Hora (Jyotisham) Natal Astrology Application — 3-Tier Deterministic Vedic Engine",
+  "workspaces": [
+    "packages/*",
+    "services/ganita-ts",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:ganita": "npm run dev --workspace=@jyotisham/ganita-ts",
+    "dev:api": "npm run dev --workspace=@jyotisham/api",
+    "dev:web": "npm run dev --workspace=@jyotisham/web",
+    "dev": "concurrently -n GANITA,API,WEB -c cyan,yellow,green \"npm run dev:ganita\" \"npm run dev:api\" \"npm run dev:web\"",
+    "build": "npm run build --workspace=@jyotisham/contracts && npm run build --workspace=@jyotisham/ganita-ts && npm run build --workspace=@jyotisham/api && npm run build --workspace=@jyotisham/web",
+    "test": "npm run test --workspace=@jyotisham/ganita-ts && npm run test --workspace=@jyotisham/api",
+    "typecheck": "npm run typecheck --workspace=@jyotisham/contracts && npm run typecheck --workspace=@jyotisham/ganita-ts && npm run typecheck --workspace=@jyotisham/api && npm run typecheck --workspace=@jyotisham/web"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.8.2"
+  }
+}

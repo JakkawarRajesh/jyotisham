@@ -1,0 +1,24 @@
+# Dependencies & build
+node_modules/
+.next/
+dist/
+build/
+out/
+*.tsbuildinfo
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# Python
+__pycache__/
+.venv/
+venv/
+*.pyc
+
+# Logs & OS
+logs/
+*.log
+.DS_Store
+Thumbs.db
