@@ -1,10 +1,15 @@
 # Dependencies & build
 node_modules/
 .next/
+.next-dev/
 dist/
 build/
 out/
 *.tsbuildinfo
+
+# Locally generated reports, renders and browser checks
+/output/pdf/
+/tmp/
 
 # Environment files
 .env

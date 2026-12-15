@@ -1,4 +1,20 @@
-import type { PlanetName, SevenPlanetName } from './types.js';
+import type { BirthInput, PlanetName, ReportLanguage, SevenPlanetName } from './types.js';
+
+export const EXAMPLE_CHART_NAMES = {
+  en: 'Example Kundali',
+  hi: 'उदाहरण कुंडली',
+  te: 'ఉదాహరణ జాతకం',
+  sa: 'उदाहरणकुण्डली',
+} as const;
+
+export const NEWBORN_CHART_NAMES = {
+  en: 'Baby Ananya', hi: 'बालिका अनन्या', te: 'చిన్నారి అనన్య', sa: 'बालिका अनन्या',
+} as const;
+
+export function chartDisplayName(input: BirthInput, language: ReportLanguage): string {
+  if (!input.isExample) return input.fullName;
+  return (input.exampleKind === 'newborn' ? NEWBORN_CHART_NAMES : EXAMPLE_CHART_NAMES)[language];
+}
 
 export type RashiElement = 'Agni (Fire)' | 'Prithvi (Earth)' | 'Vayu (Air)' | 'Jala (Water)';
 export type RashiModality = 'Chara (Movable)' | 'Sthira (Fixed)' | 'Dwiswabhava (Dual)';
@@ -325,3 +341,51 @@ export const MINIMUM_SHADBALA_RUPAS: Record<SevenPlanetName, number> = {
 
 export const NAKSHATRA_SPAN_DEG = 360 / 27; // 13.333333333333334
 export const PADA_SPAN_DEG = 360 / 108; // 3.3333333333333335
+
+// ─── Ashtottari Dasha (108-year cycle, BPHS Ch. 46) ─────────────────────────
+
+export const ASHTOTTARI_SEQUENCE: readonly { lord: Exclude<PlanetName, 'Ketu'>; years: number }[] = [
+  { lord: 'Sun', years: 6 },
+  { lord: 'Moon', years: 15 },
+  { lord: 'Mars', years: 8 },
+  { lord: 'Mercury', years: 17 },
+  { lord: 'Saturn', years: 10 },
+  { lord: 'Jupiter', years: 19 },
+  { lord: 'Rahu', years: 12 },
+  { lord: 'Venus', years: 21 },
+] as const;
+
+/**
+ * Maps nakshatra index (1..27) to Ashtottari Dasha lord (BPHS Ch. 46).
+ * 8-lord 108-year cycle: Sun(6-9), Moon(10-12), Mars(13-16), Mercury(17-19),
+ * Saturn(20-22), Jupiter(23-25), Rahu(26-27,1-2), Venus(3-5).
+ */
+export const ASHTOTTARI_NAKSHATRA_LORD: Record<number, Exclude<PlanetName, 'Ketu'>> = {
+  1: 'Rahu',    // Ashwini
+  2: 'Rahu',    // Bharani
+  3: 'Venus',   // Krittika
+  4: 'Venus',   // Rohini
+  5: 'Venus',   // Mrigashira
+  6: 'Sun',     // Ardra
+  7: 'Sun',     // Punarvasu
+  8: 'Sun',     // Pushya
+  9: 'Sun',     // Ashlesha
+  10: 'Moon',   // Magha
+  11: 'Moon',   // Purva Phalguni
+  12: 'Moon',   // Uttara Phalguni
+  13: 'Mars',   // Hasta
+  14: 'Mars',   // Chitra
+  15: 'Mars',   // Swati
+  16: 'Mars',   // Vishakha
+  17: 'Mercury',// Anuradha
+  18: 'Mercury',// Jyeshtha
+  19: 'Mercury',// Mula
+  20: 'Saturn', // Purva Ashadha
+  21: 'Saturn', // Uttara Ashadha
+  22: 'Saturn', // Shravana
+  23: 'Jupiter',// Dhanishta
+  24: 'Jupiter',// Shatabhisha
+  25: 'Jupiter',// Purva Bhadrapada
+  26: 'Rahu',   // Uttara Bhadrapada
+  27: 'Rahu',   // Revati
+} as const;

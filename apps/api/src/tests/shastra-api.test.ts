@@ -105,7 +105,7 @@ describe('Tier 2 Shastra Rules, Tier 3 Framing & Express REST API', () => {
     }
   });
 
-  it('serves all 5 REST endpoints including Dasha lookup, Phalita report, and Janma Patrika PDF', async () => {
+  it('serves calculation workflows without public list/get endpoints', async () => {
     const provider = await SwissEphemerisWasmProvider.getInstance();
     const app = createApiApp({ ephemerisProvider: provider });
 
@@ -113,6 +113,7 @@ describe('Tier 2 Shastra Rules, Tier 3 Framing & Express REST API', () => {
       .post('/api/v1/charts/calculate')
       .send({
         birthInput: {
+          id: 'caller-controlled-id',
           fullName: 'Integration Native',
           janmaNama: 'Varun',
           birthDate: '1992-03-25',
@@ -133,14 +134,14 @@ describe('Tier 2 Shastra Rules, Tier 3 Framing & Express REST API', () => {
     expect(calcRes.status).toBe(201);
     const chartId = calcRes.body.id as string;
     expect(chartId).toBeTruthy();
+    expect(chartId).not.toBe('caller-controlled-id');
     expect(calcRes.body.grahas).toHaveLength(9);
     expect(calcRes.body.birthInput.janmaNama).toBe('Varun');
     expect(calcRes.body.panchanga.janmaRashi?.sanskritName).toBeTruthy();
     expect(calcRes.body.panchanga.suggestedNames?.length).toBeGreaterThanOrEqual(3);
 
-    const getRes = await request(app).get(`/api/v1/charts/${chartId}`);
-    expect(getRes.status).toBe(200);
-    expect(getRes.body.id).toBe(chartId);
+    expect((await request(app).get('/api/v1/charts')).status).toBe(404);
+    expect((await request(app).get(`/api/v1/charts/${chartId}`)).status).toBe(404);
 
     const dashaRes = await request(app)
       .post(`/api/v1/charts/${chartId}/dasha`)
@@ -161,11 +162,30 @@ describe('Tier 2 Shastra Rules, Tier 3 Framing & Express REST API', () => {
     expect(pdfRes.headers['content-type']).toContain('application/pdf');
     expect(Buffer.from(pdfRes.body).toString('utf8', 0, 5)).toBe('%PDF-');
 
-    const delRes = await request(app).delete(`/api/v1/charts/${chartId}`);
-    expect(delRes.status).toBe(200);
-    expect(delRes.body.deleted).toBe(true);
+    const deleteRes = await request(app).delete(`/api/v1/charts/${chartId}`);
+    expect(deleteRes.status).toBe(200);
+    const afterDelete = await request(app)
+      .post(`/api/v1/charts/${chartId}/dasha`)
+      .send({ targetDate: '2026-12-03' });
+    expect(afterDelete.status).toBe(404);
+  });
 
-    const afterDelRes = await request(app).get(`/api/v1/charts/${chartId}`);
-    expect(afterDelRes.status).toBe(404);
+  it('sets security headers, enforces the CORS allowlist, and rate-limits API requests', async () => {
+    const app = createApiApp({ corsOrigin: 'https://app.example', rateLimitMax: 2 });
+    const allowed = await request(app)
+      .get('/api/v1/not-found')
+      .set('Origin', 'https://app.example');
+    expect(allowed.headers['access-control-allow-origin']).toBe('https://app.example');
+    expect(allowed.headers['x-content-type-options']).toBe('nosniff');
+    expect(allowed.headers['x-frame-options']).toBe('SAMEORIGIN');
+    expect(allowed.headers['x-powered-by']).toBeUndefined();
+
+    const blocked = await request(app)
+      .get('/api/v1/not-found')
+      .set('Origin', 'https://attacker.example');
+    expect(blocked.headers['access-control-allow-origin']).toBeUndefined();
+
+    const limited = await request(app).get('/api/v1/not-found');
+    expect(limited.status).toBe(429);
   });
 });

@@ -7,6 +7,8 @@ import type {
   CalculationConfig,
   HouseSystemMode,
   IEphemerisProvider,
+  LuminaryRange,
+  LuminarySample,
   NormalizedBirthInput,
   PlanetName,
   RawEphemerisOutput,
@@ -178,7 +180,7 @@ export class SwissEphemerisWasmProvider implements IEphemerisProvider {
   }
 
   private computeSolarEvents(
-    birthDate: string,
+    localBirth: DateTime,
     ianaTimezone: string,
     lat: number,
     lon: number,
@@ -191,7 +193,7 @@ export class SwissEphemerisWasmProvider implements IEphemerisProvider {
     isBeforeSunrise: boolean;
     highLatitudeFallbackUsed: boolean;
   } {
-    const localStartOfDay = DateTime.fromISO(`${birthDate}T00:00:00`, { zone: ianaTimezone });
+    const localStartOfDay = localBirth.startOf('day');
     const utcStart = localStartOfDay.toUTC();
     const startSec = utcStart.second + utcStart.millisecond / 1000;
     const [, startDayJdUt] = this.swe.swe_utc_to_jd(
@@ -272,7 +274,7 @@ export class SwissEphemerisWasmProvider implements IEphemerisProvider {
         sunsetIso: fallbackSet.toISO() ?? '',
         prevSunriseIso: fallbackRise.minus({ days: 1 }).toISO() ?? '',
         nextSunriseIso: fallbackRise.plus({ days: 1 }).toISO() ?? '',
-        isBeforeSunrise: localStartOfDay.hour < 6,
+        isBeforeSunrise: localBirth < fallbackRise,
         highLatitudeFallbackUsed,
       };
     }
@@ -291,6 +293,43 @@ export class SwissEphemerisWasmProvider implements IEphemerisProvider {
       isBeforeSunrise: birthJdUt < sunriseJd,
       highLatitudeFallbackUsed,
     };
+  }
+
+  /** One local day of solar events and one Swiss calculation per hourly sample.
+   * Step in elapsed time to skip missing hours and preserve both DST folds. */
+  public async calculateLuminaries(input: LuminaryRange): Promise<LuminarySample[]> {
+    const { startDate, endDate, latitude, longitude, ianaTimezone: zone } = input;
+    const start = DateTime.fromISO(startDate, { zone });
+    const last = DateTime.fromISO(endDate, { zone });
+    if (!start.isValid || !last.isValid || last < start || last.diff(start, 'days').days > 90) {
+      throw new RangeError('Invalid date range or timezone');
+    }
+    const end = last.plus({ days: 1 }).startOf('day');
+    const result: LuminarySample[] = [];
+    const flags = this.swe.SEFLG_SWIEPH | this.swe.SEFLG_SIDEREAL | this.swe.SEFLG_SPEED;
+    this.swe.swe_set_sid_mode(this.swe.SE_SIDM_LAHIRI, 0, 0);
+    let date = '';
+    let sunriseIso = '';
+    let fallback = false;
+    for (let dt = start; dt < end; dt = dt.plus({ hours: 1 })) {
+      const utc = dt.toUTC();
+      const [, jd] = this.swe.swe_utc_to_jd(
+        utc.year, utc.month, utc.day, utc.hour, utc.minute, utc.second, this.swe.SE_GREG_CAL,
+      );
+      if (date !== dt.toISODate()) {
+        date = dt.toISODate()!;
+        this.mountEphemerisForYear(utc.year);
+        const events = this.computeSolarEvents(dt, zone, latitude, longitude, jd);
+        sunriseIso = events.sunriseIso;
+        fallback = events.highLatitudeFallbackUsed;
+      }
+      result.push({
+        utcIso: utc.toISO()!, sunriseIso, fallback,
+        sunLon: normalizeDegrees(this.swe.swe_calc_ut(jd, this.swe.SE_SUN, flags)[0]),
+        moonLon: normalizeDegrees(this.swe.swe_calc_ut(jd, this.swe.SE_MOON, flags)[0]),
+      });
+    }
+    return result;
   }
 
   public async calculatePositions(
@@ -371,7 +410,7 @@ export class SwissEphemerisWasmProvider implements IEphemerisProvider {
     );
 
     const solar = this.computeSolarEvents(
-      input.birthDate,
+      utcDt.setZone(input.ianaTimezone),
       input.ianaTimezone,
       input.latitude,
       input.longitude,
@@ -391,7 +430,7 @@ export class SwissEphemerisWasmProvider implements IEphemerisProvider {
       prevSunriseIso: solar.prevSunriseIso,
       nextSunriseIso: solar.nextSunriseIso,
       isBeforeSunrise: solar.isBeforeSunrise,
-      highLatitudeFallbackUsed: solar.highLatitudeFallbackUsed || Boolean(houseInfo.highLatitudeWarning),
+      highLatitudeFallbackUsed: solar.highLatitudeFallbackUsed,
       providerName: 'sweph-wasm',
     };
   }

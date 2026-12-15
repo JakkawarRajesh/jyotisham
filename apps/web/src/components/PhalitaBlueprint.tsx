@@ -7,9 +7,9 @@ import {
   type PhalitaCitationTag,
   type PhalitaReport,
   type PhalitaSection,
-  type ReportLanguage,
 } from '@jyotisham/contracts';
 import { streamReport } from '../lib/api';
+import { useLanguage } from '../i18n';
 
 interface PhalitaBlueprintProps {
   snapshot: ChartSnapshot;
@@ -17,25 +17,22 @@ interface PhalitaBlueprintProps {
   onInspectCitation: (citation: PhalitaCitationTag) => void;
 }
 
-const LANGUAGES: Array<{ code: ReportLanguage; label: string }> = [
-  { code: 'en', label: 'English' },
-  { code: 'te', label: 'తెలుగు (Telugu)' },
-  { code: 'hi', label: 'हिन्दी (Hindi)' },
-];
-
 export function PhalitaBlueprint({
   snapshot,
   geminiEnabled,
   onInspectCitation,
 }: PhalitaBlueprintProps) {
-  const [language, setLanguage] = useState<ReportLanguage>('en');
+  const { language, t: tr } = useLanguage();
   const [useGemini, setUseGemini] = useState(false);
-  const [report, setReport] = useState<PhalitaReport | null>(null);
+  const [response, setReport] = useState<PhalitaReport | null>(null);
+  const report = response?.language === language && response.chartId === snapshot.id ? response : null;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    const controller = new AbortController();
     let active = true;
+    setReport(null);
     setLoading(true);
     setError(null);
     const partialSections: PhalitaSection[] = [];
@@ -63,66 +60,49 @@ export function PhalitaBlueprint({
           sections: [...partialSections],
         });
       },
-    })
+    }, controller.signal)
       .then((res) => {
         if (active) setReport(res);
       })
       .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : 'Unable to generate report');
+        if (active) setError(err instanceof Error ? err.message : tr('Unable to generate report'));
       })
       .finally(() => {
         if (active) setLoading(false);
       });
     return () => {
       active = false;
+      controller.abort();
     };
   }, [snapshot.id, language, useGemini]);
 
   return (
-    <section className="rounded-2xl border bg-parchment-card p-6">
+    <section id="reading" lang={language} aria-busy={loading} className="min-w-0 rounded-2xl border bg-parchment-card p-4 sm:p-6">
       <div className="flex flex-col gap-4 border-b pb-5 md:flex-row md:items-center md:justify-between">
         <div>
           <h2 className="font-serif text-2xl font-normal text-parchment-ink">
-            Shastra Phalita Vivechana
+            {tr('Shastra Phalita Vivechana')}
           </h2>
           <p className="mt-1 text-sm text-parchment-secondary">
-            Classical Hora interpretations bound to BPHS, Brihat Jataka & Phaladeepika citations
+            {tr('Select a source beneath a reading to see how it relates to your chart.')}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-xl border bg-parchment-raised p-1">
-            {LANGUAGES.map((item) => (
-              <button
-                key={item.code}
-                type="button"
-                onClick={() => setLanguage(item.code)}
-                className={`h-8 rounded-lg px-3 text-xs font-medium transition-colors ease-craft ${
-                  language === item.code
-                    ? 'bg-parchment-card text-parchment-ink shadow-sm'
-                    : 'text-parchment-secondary hover:text-parchment-ink'
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-
-          {geminiEnabled && (
-            <button
-              type="button"
-              onClick={() => setUseGemini((prev) => !prev)}
-              className={`flex h-9 items-center gap-2 rounded-lg border px-3 text-xs font-medium transition-colors ease-craft ${
-                useGemini
-                  ? 'border-parchment-accent bg-parchment-accent/10 text-parchment-accent'
-                  : 'bg-parchment-raised text-parchment-secondary hover:text-parchment-ink'
-              }`}
-            >
-              <ScrollText className="h-4 w-4" strokeWidth={1.5} />
-              <span>{useGemini ? 'Gemini Grounded On' : 'Enhance with Gemini'}</span>
-            </button>
-          )}
-        </div>
+        {geminiEnabled && (
+          <button
+            type="button"
+            onClick={() => setUseGemini((prev) => !prev)}
+            aria-pressed={useGemini}
+            className={`flex min-h-9 shrink-0 items-center gap-2 rounded-lg border px-3 text-xs font-medium transition-colors ease-craft ${
+              useGemini
+                ? 'border-parchment-accent bg-parchment-accent/10 text-parchment-accent'
+                : 'bg-parchment-raised text-parchment-secondary hover:text-parchment-ink'
+            }`}
+          >
+            <ScrollText className="h-4 w-4" strokeWidth={1.5} />
+            <span>{useGemini ? tr('Gemini Grounded On') : tr('Enhance with Gemini')}</span>
+          </button>
+        )}
       </div>
 
       {report?.isMinorSafeMode && (
@@ -138,7 +118,7 @@ export function PhalitaBlueprint({
 
       {loading && (
         <div className="py-12 text-center text-sm text-parchment-secondary">
-          Synthesizing Shastra blueprint
+          {tr('Synthesizing Shastra blueprint')}
         </div>
       )}
 
@@ -149,11 +129,13 @@ export function PhalitaBlueprint({
       )}
 
       {!loading && report && (
-        <div className="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-2">
-          {report.sections.map((section) => (
+        <div key={`${report.language}-${report.mode}`} className="mt-6 grid grid-cols-1 gap-5 xl:grid-cols-2 animate-panel-swap">
+          {report.sections.map((section, idx) => (
             <article
               key={section.key}
-              className="rounded-xl border bg-parchment-page/50 p-5"
+              className={`min-w-0 rounded-xl border bg-parchment-page/50 p-4 sm:p-5 ${
+                idx === report.sections.length - 1 ? 'xl:col-span-2' : ''
+              }`}
             >
               <h3 className="text-base font-medium text-parchment-ink">{section.title}</h3>
               <div className="mt-3 space-y-3">
@@ -168,10 +150,10 @@ export function PhalitaBlueprint({
                           key={cit.id}
                           type="button"
                           onClick={() => onInspectCitation(cit)}
-                          className="inline-flex items-center gap-1.5 rounded-md border bg-parchment-card px-2.5 py-1 text-left font-mono text-[11px] text-parchment-accent transition-colors ease-craft hover:bg-parchment-raised"
+                          className="inline-flex max-w-full items-center gap-1.5 rounded-md border bg-parchment-card px-2.5 py-1 text-left font-mono text-[11px] text-parchment-accent transition-colors ease-craft hover:bg-parchment-raised break-words"
                         >
                           <BookMarked className="h-4 w-4 shrink-0" strokeWidth={1.5} />
-                          <span>[{cit.label}]</span>
+                          <span className="min-w-0 break-words">[{cit.label}]</span>
                         </button>
                       ))}
                     </div>

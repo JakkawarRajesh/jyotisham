@@ -9,6 +9,9 @@ import {
   type PhalitaCitationTag,
   type SevenPlanetName,
 } from '@jyotisham/contracts';
+import { chartLabels } from './chartLabels';
+import { useLanguage } from '../i18n';
+import { GrahaEmblem, RashiEmblem, TattvaBadge, getRashiTradition } from './VedicSymbols';
 
 export type InspectorTarget =
   | { type: 'planet'; planet: string }
@@ -38,6 +41,7 @@ export function RuleInspectorDrawer({
   target,
   onClose,
 }: RuleInspectorDrawerProps) {
+  const { language, tClassicalSource, t: tr, tPlanet, tRashi, tHouseShort, tNakshatra, tDignity, tElement, tBhava, tYoga } = useLanguage();
   if (!target) return null;
 
   const yoga =
@@ -88,27 +92,44 @@ export function RuleInspectorDrawer({
   const incomingAspects = houseNum
     ? snapshot.grahas
         .filter((g) => g.aspectsCast.includes(houseNum))
-        .map((g) => `${g.planet} (from B${g.house})`)
+        .map((g) => `${tPlanet(g.planet)} (${tr('from')} ${tHouseShort(g.house)})`)
     : [];
 
   const houseOccupants = houseNum
-    ? snapshot.grahas.filter((g) => g.house === houseNum).map((g) => g.planet)
+    ? snapshot.grahas.filter((g) => g.house === houseNum).map((g) => tPlanet(g.planet))
     : [];
 
+  const yogaLocalized = yoga ? tYoga(yoga) : null;
+  const bhavaLocalized = bhavaDef
+    ? tBhava(
+        bhavaDef.house,
+        bhavaDef.sanskritName,
+        bhavaDef.sanskritName,
+        bhavaDef.keyLifeDomains,
+        bhavaDef.structuralGroupings,
+      )
+    : null;
+
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-[#1f1b16]/25">
-      <div className="flex h-full w-full max-w-md flex-col border-l bg-parchment-card shadow-lg">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex justify-end bg-[#1f1b16]/25 animate-backdrop-fade"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="flex h-full w-full max-w-md flex-col border-l bg-parchment-card shadow-lg animate-drawer-in"
+      >
         <div className="flex h-14 items-center justify-between border-b px-5">
           <div className="flex items-center gap-2">
             <BookOpen className="h-4 w-4 text-parchment-accent" strokeWidth={1.5} />
             <h3 className="text-sm font-medium text-parchment-ink">
-              Shastra Pramana (Rule Inspector)
+              {tr('Shastra Pramana (Rule Inspector)')}
             </h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close Rule Inspector"
+            aria-label={tr('Close Rule Inspector')}
             className="flex h-8 w-8 items-center justify-center rounded-lg text-parchment-secondary transition-colors ease-craft hover:bg-parchment-raised"
           >
             <X className="h-4 w-4" strokeWidth={1.5} />
@@ -119,38 +140,41 @@ export function RuleInspectorDrawer({
           {target.type === 'citation' && (
             <div className="rounded-xl border bg-parchment-raised/70 p-4">
               <div className="text-xs font-medium text-parchment-accent">
-                {target.citation.classicalSource}
+                {tClassicalSource(target.citation.classicalSource)}
               </div>
               <div className="mt-1 font-medium text-parchment-ink">
                 {target.citation.label}
               </div>
-              <div className="mt-3 space-y-1 font-mono text-xs text-parchment-secondary tabular-nums">
-                <div>JSON Source: {target.citation.jsonPath}</div>
-                <div>Math Basis: {target.citation.mathSummary}</div>
-              </div>
+              <details className="mt-3 text-xs text-parchment-secondary">
+                <summary className="cursor-pointer font-medium">{tr('Math Basis')}</summary>
+                <div className="mt-2 space-y-1 break-words font-mono tabular-nums">
+                  <div>{target.citation.mathSummary}</div>
+                  <div>{tr('JSON Source')} · {target.citation.jsonPath}</div>
+                </div>
+              </details>
             </div>
           )}
 
           {yoga && (
             <div className="rounded-xl border p-4">
               <div className="flex items-center justify-between">
-                <span className="text-xs text-parchment-muted">Yoga / Dosha Evaluation</span>
+                <span className="text-xs text-parchment-muted">{tr('Yoga / Dosha Evaluation')}</span>
                 <span className="font-mono text-[11px] text-parchment-accent">
-                  {yoga.isPresent ? `Strength ${yoga.strengthScore}` : 'Neutralized'}
+                  {yoga.isPresent ? `${tr('Strength')} ${yoga.strengthScore}` : tr('Neutralized')}
                 </span>
               </div>
               <div className="mt-1 font-medium text-parchment-ink">
-                {yoga.name} ({yoga.sanskritName})
+                {yogaLocalized && (yogaLocalized.subtitle ? `${yogaLocalized.name} (${yogaLocalized.subtitle})` : yogaLocalized.name)}
               </div>
               <div className="mt-0.5 font-mono text-[11px] text-parchment-muted">
-                {yoga.classicalSource}
+                {yogaLocalized?.classicalSource}
               </div>
               <p className="mt-2 text-xs leading-relaxed text-parchment-secondary">
-                {yoga.description}
+                {yogaLocalized?.description}
               </p>
               {yoga.cancellationNotes && yoga.cancellationNotes.length > 0 && (
                 <div className="mt-2.5 rounded-lg bg-parchment-raised p-2.5 text-xs text-parchment-ink">
-                  Cancellation Notes: {yoga.cancellationNotes.join('; ')}
+                  {tr('Cancellation Notes')}: {yogaLocalized?.cancellationNotes?.join('; ')}
                 </div>
               )}
             </div>
@@ -160,44 +184,47 @@ export function RuleInspectorDrawer({
             <div className="space-y-4">
               <div className="rounded-xl border p-4">
                 <div className="flex items-baseline justify-between">
-                  <span className="font-serif text-xl text-parchment-ink">{graha.planet}</span>
+                  <span className="inline-flex items-center gap-2 font-serif text-xl text-parchment-ink">
+                    <GrahaEmblem planet={graha.planet} size={20} className="text-parchment-accent" />
+                    <span>{tPlanet(graha.planet)}</span>
+                  </span>
                   <span className="rounded bg-parchment-raised px-2 py-0.5 font-mono text-xs text-parchment-ink">
-                    {graha.dignity}
+                    {tDignity(graha.dignity)}
                   </span>
                 </div>
                 <div className="mt-3 grid grid-cols-2 gap-y-2 font-mono text-xs tabular-nums">
-                  <span className="text-parchment-muted">Sidereal Longitude</span>
+                  <span className="text-parchment-muted">{tr('Sidereal Longitude')}</span>
                   <span className="text-right text-parchment-ink">{graha.longitude.toFixed(4)}°</span>
-                  <span className="text-parchment-muted">Rashi & Degree</span>
+                  <span className="text-parchment-muted">{tr('Rashi & Degree')}</span>
                   <span className="text-right text-parchment-ink">
-                    {RASHIS[graha.rashiIndex - 1]?.sanskritName ?? graha.rashi}{' '}
+                    {tRashi(graha.rashiIndex).full}{' '}
                     {graha.degreeInRashi.toFixed(2)}°
                   </span>
-                  <span className="text-parchment-muted">Nakshatra / Pada</span>
+                  <span className="text-parchment-muted">{tr('Nakshatra / Pada')}</span>
                   <span className="text-right text-parchment-ink">
-                    {graha.nakshatra} P{graha.pada} ({graha.nakshatraLord})
+                    {tNakshatra(graha.nakshatra)} {chartLabels[language].pada}{graha.pada} ({tPlanet(graha.nakshatraLord)})
                   </span>
-                  <span className="text-parchment-muted">D1 / Bhava Chalita</span>
+                  <span className="text-parchment-muted">{tr('D1 / Bhava Chalita')}</span>
                   <span className="text-right text-parchment-ink">
-                    Bhava {graha.house} / Chalit B{graha.bhavaChalitHouse}
+                    {tr('House')} {graha.house} / {tr('Chalit')} {tHouseShort(graha.bhavaChalitHouse)}
                   </span>
-                  <span className="text-parchment-muted">Drishti (Casts On)</span>
+                  <span className="text-parchment-muted">{tr('Drishti (Casts On)')}</span>
                   <span className="text-right text-parchment-ink">
-                    Bhavas {graha.aspectsCast.join(', ')}
+                    {graha.aspectsCast.map((h) => tHouseShort(h)).join(', ')}
                   </span>
-                  <span className="text-parchment-muted">Motion Speed</span>
+                  <span className="text-parchment-muted">{tr('Motion Speed')}</span>
                   <span className="text-right text-parchment-ink">
-                    {graha.speed.toFixed(4)}°/d {graha.isRetrograde ? '[Vakri]' : ''}
+                    {graha.speed.toFixed(4)}°/{chartLabels[language].day} {graha.isRetrograde ? `[${tr('Vakri')}]` : ''}
                   </span>
                   {(graha.isCombust || graha.isVargottama || graha.isPlanetWar) && (
                     <>
-                      <span className="text-parchment-muted">Special States</span>
+                      <span className="text-parchment-muted">{tr('Special States')}</span>
                       <span className="text-right text-parchment-accent">
                         {[
-                          graha.isCombust ? 'Astangata (Combust)' : null,
-                          graha.isVargottama ? 'Vargottama' : null,
+                          graha.isCombust ? tr('Astangata (Combust)') : null,
+                          graha.isVargottama ? tr('Vargottama') : null,
                           graha.isPlanetWar
-                            ? `Graha Yuddha (${graha.planetWarResult} vs ${graha.planetWarOpponent})`
+                            ? `${tr('Graha Yuddha')} (${graha.planetWarResult} vs ${tPlanet(graha.planetWarOpponent ?? '')})`
                             : null,
                         ]
                           .filter(Boolean)
@@ -211,12 +238,12 @@ export function RuleInspectorDrawer({
               {funcRole && (
                 <div className="rounded-xl border p-4">
                   <div className="text-xs text-parchment-muted">
-                    Lagna Karakattwa ({RASHIS[snapshot.lagna.rashiIndex - 1]?.sanskritName ?? snapshot.lagna.rashi} Lagna)
+                    {tr('Lagna Functional Classification')} ({tRashi(snapshot.lagna.rashiIndex).primary} {tr('Lagna')})
                   </div>
                   <div className="mt-1 flex items-center justify-between">
-                    <span className="font-medium text-parchment-ink">{funcRole.functionalRole}</span>
+                    <span className="font-medium text-parchment-ink">{tr(funcRole.functionalRole)}</span>
                     <span className="font-mono text-xs text-parchment-secondary">
-                      Adhipati of Bhavas {funcRole.lordOfHouses.join(', ')}
+                      {tr('Adhipati of Bhavas')} {funcRole.lordOfHouses.map((h) => tHouseShort(h)).join(', ')}
                     </span>
                   </div>
                 </div>
@@ -225,13 +252,13 @@ export function RuleInspectorDrawer({
               {maitriRow && (
                 <div className="rounded-xl border p-4">
                   <div className="text-xs text-parchment-muted">
-                    Panchadha Maitri (5-Fold Composite Relationship)
+                    {tr('Panchadha Maitri (5-Fold Friendship Matrix)')}
                   </div>
                   <div className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-1.5 font-mono text-xs">
                     {SEVEN_PLANETS.filter((p) => p !== graha.planet).map((other) => (
                       <div key={other} className="flex items-center justify-between">
-                        <span className="text-parchment-secondary">{other}</span>
-                        <span className="text-parchment-ink">{maitriRow[other]}</span>
+                        <span className="text-parchment-secondary">{tPlanet(other)}</span>
+                        <span className="text-parchment-ink">{tr(maitriRow[other])}</span>
                       </div>
                     ))}
                   </div>
@@ -241,29 +268,54 @@ export function RuleInspectorDrawer({
               {shadbala && (
                 <div className="rounded-xl border p-4">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs text-parchment-muted">Shadbala (6-Fold Strength)</span>
+                    <span className="text-xs text-parchment-muted">{tr('Shadbala (6-Fold Strength)')}</span>
                     <span
                       className={`font-mono text-xs font-medium tabular-nums ${
                         shadbala.isAdequate ? 'text-[#15803d]' : 'text-[#b91c1c]'
                       }`}
                     >
-                      {shadbala.totalRupas} / {shadbala.requiredRupas} Rupas
+                      {shadbala.totalRupas} / {shadbala.requiredRupas} {tr('Rupas')}
                     </span>
                   </div>
                   <div className="mt-3 grid grid-cols-2 gap-y-1.5 font-mono text-xs tabular-nums">
-                    <span className="text-parchment-muted">Sthana Bala</span>
+                    <span className="text-parchment-muted">{tr('Sthana Bala')}</span>
                     <span className="text-right">{shadbala.components.sthanaBala}</span>
-                    <span className="text-parchment-muted">Dig Bala</span>
+                    <span className="text-parchment-muted">{tr('Dig Bala')}</span>
                     <span className="text-right">{shadbala.components.digBala}</span>
-                    <span className="text-parchment-muted">Kala Bala</span>
+                    <span className="text-parchment-muted">{tr('Kala Bala')}</span>
                     <span className="text-right">{shadbala.components.kalaBala}</span>
-                    <span className="text-parchment-muted">Cheshta Bala</span>
+                    <span className="text-parchment-muted">{tr('Cheshta Bala')}</span>
                     <span className="text-right">{shadbala.components.cheshtaBala}</span>
-                    <span className="text-parchment-muted">Naisargika Bala</span>
+                    <span className="text-parchment-muted">{tr('Naisargika Bala')}</span>
                     <span className="text-right">{shadbala.components.naisargikaBala}</span>
-                    <span className="text-parchment-muted">Drik Bala</span>
+                    <span className="text-parchment-muted">{tr('Drik Bala')}</span>
                     <span className="text-right">{shadbala.components.drikBala}</span>
                   </div>
+                  {(typeof shadbala.components.saptavargajaBala === 'number' ||
+                    typeof shadbala.vimshopakaBala === 'number') && (
+                    <div className="mt-3 grid grid-cols-2 gap-y-1.5 border-t pt-2.5 font-mono text-xs tabular-nums">
+                      {typeof shadbala.components.saptavargajaBala === 'number' && (
+                        <>
+                          <span className="text-parchment-muted">{tr('Saptavargaja (7-Varga)')}</span>
+                          <span className="text-right">{shadbala.components.saptavargajaBala}</span>
+                        </>
+                      )}
+                      {typeof shadbala.components.shadVargaBala === 'number' && (
+                        <>
+                          <span className="text-parchment-muted">{tr('Shad-Varga (6-Varga)')}</span>
+                          <span className="text-right">{shadbala.components.shadVargaBala}</span>
+                        </>
+                      )}
+                      {typeof shadbala.vimshopakaBala === 'number' && (
+                        <>
+                          <span className="text-parchment-muted">{tr('Vimshopaka Bala')}</span>
+                          <span className="text-right font-medium text-parchment-accent">
+                            {shadbala.vimshopakaBala.toFixed(2)} / 20
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -271,22 +323,28 @@ export function RuleInspectorDrawer({
 
           {bhavaDef && rashiDef && (
             <div className="rounded-xl border p-4">
-              <div className="text-xs text-parchment-muted">
-                Bhava {bhavaDef.house} ({bhavaDef.sanskritName}) · {rashiDef.sanskritName} (
-                {rashiDef.englishName})
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs text-parchment-muted">
+                  <RashiEmblem rashi={rashiDef.index} size={18} className="text-parchment-accent" />
+                  <span>
+                    {tr('House')} {bhavaDef.house} ({bhavaLocalized?.sanskrit}) · {tRashi(rashiDef.index).full}
+                    {''}
+                  </span>
+                </div>
+                <TattvaBadge tattva={getRashiTradition(rashiDef.index).tattva} compact />
               </div>
-              <p className="mt-1.5 text-sm text-parchment-ink">{bhavaDef.keyLifeDomains}</p>
+              <p className="mt-1.5 text-sm text-parchment-ink">{bhavaLocalized?.keyLifeDomains}</p>
               <div className="mt-2.5 space-y-1 font-mono text-xs text-parchment-secondary">
                 <div>
-                  Adhipati: {rashiDef.ruler} · {rashiDef.element} ·{' '}
-                  {bhavaDef.structuralGroupings.join(', ')}
+                  {tr('Lord:')} {tPlanet(rashiDef.ruler)} · {tElement(rashiDef.element).label} ·{' '}
+                  {bhavaLocalized?.structuralGroupings.join(', ')}
                 </div>
                 <div>
-                  Occupants: {houseOccupants.length > 0 ? houseOccupants.join(', ') : 'Empty'}
+                  {tr('Occupants')}: {houseOccupants.length > 0 ? houseOccupants.join(', ') : tr('Empty')}
                 </div>
                 <div>
-                  Incoming Drishti:{' '}
-                  {incomingAspects.length > 0 ? incomingAspects.join(', ') : 'None'}
+                  {tr('Incoming Drishti')}:{' '}
+                  {incomingAspects.length > 0 ? incomingAspects.join(', ') : tr('None')}
                 </div>
               </div>
             </div>

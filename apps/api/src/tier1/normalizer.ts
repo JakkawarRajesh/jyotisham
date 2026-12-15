@@ -1,9 +1,12 @@
 import { DateTime } from 'luxon';
+import { getBirthInstants } from '@jyotisham/contracts';
 import type {
   AyanamsaMode,
   BirthInput,
   CalculationConfig,
   IEphemerisProvider,
+  LuminaryRange,
+  LuminarySample,
   NormalizedBirthInput,
   RawEphemerisOutput,
   RawHouseOutput,
@@ -17,15 +20,14 @@ export function normalizeBirthInput(
   input: BirthInput,
   referenceDateUtc?: DateTime,
 ): NormalizedBirthInput {
-  const localDt = DateTime.fromISO(`${input.birthDate}T${input.birthTime}`, {
-    zone: input.ianaTimezone,
-  });
-
-  if (!localDt.isValid) {
-    throw new Error(
-      `Invalid birth date/time or timezone (${input.birthDate} ${input.birthTime} @ ${input.ianaTimezone}): ${localDt.invalidReason ?? 'unknown'}`,
-    );
-  }
+  const instants = getBirthInstants(input.birthDate, input.birthTime, input.ianaTimezone);
+  if (!instants.length) throw new Error('Invalid or skipped birth date/time or timezone');
+  // A repeated hour previously depended on the current season of the server.
+  // Older clients without an explicit choice consistently get the earlier instant.
+  const localDt = input.utcOffsetMinutes === undefined
+    ? instants[0]
+    : instants.find((instant) => instant.offset === input.utcOffsetMinutes);
+  if (!localDt) throw new Error('The UTC offset does not match the birth date, time and time zone.');
 
   const utcDt = localDt.toUTC();
   const julianDayUt = 2440587.5 + utcDt.toMillis() / 86400000;
@@ -54,6 +56,16 @@ export class HttpEphemerisProvider implements IEphemerisProvider {
 
   constructor(baseUrl: string) {
     this.baseUrl = baseUrl.replace(/\/+$/, '');
+  }
+
+  public async calculateLuminaries(input: LuminaryRange): Promise<LuminarySample[]> {
+    const response = await fetch(`${this.baseUrl}/v1/ganita/luminaries`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+    if (!response.ok) throw new Error(`Tier 1 luminary calculation failed (${response.status})`);
+    return await response.json() as LuminarySample[];
   }
 
   public async calculatePositions(

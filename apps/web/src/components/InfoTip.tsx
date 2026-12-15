@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Info } from 'lucide-react';
+import { useLanguage } from '../i18n';
 
 interface InfoTipProps {
   title: string;
@@ -17,6 +18,7 @@ interface TipCoords {
 }
 
 export function InfoTip({ title, description, align = 'left' }: InfoTipProps) {
+  const { t: tr } = useLanguage();
   const [pinned, setPinned] = useState(false);
   const [hovered, setHovered] = useState(false);
   const open = pinned || hovered;
@@ -92,7 +94,7 @@ export function InfoTip({ title, description, align = 'left' }: InfoTipProps) {
             return next;
           });
         }}
-        aria-label={`About ${title}`}
+        aria-label={`${tr('About')} ${title}`}
         aria-expanded={open}
         className="inline-flex h-5 w-5 items-center justify-center rounded-md text-parchment-muted transition-colors ease-craft hover:bg-parchment-raised hover:text-parchment-accent focus:outline-none focus:ring-1 focus:ring-parchment-accent"
       >

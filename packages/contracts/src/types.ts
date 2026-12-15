@@ -1,6 +1,7 @@
 export type AyanamsaMode = 'LAHIRI' | 'RAMAN' | 'KP' | 'TRUE_CHITRA';
 export type NodeMode = 'TRUE' | 'MEAN';
 export type HouseSystemMode = 'WHOLE_SIGN' | 'SRIPATI' | 'EQUAL';
+export type MuhurthaActivityType = 'vivaha' | 'grihapravesh' | 'vyapar' | 'yatra' | 'vidyarambha' | 'general';
 
 export type PlanetName =
   | 'Sun'
@@ -36,9 +37,12 @@ export type DignityLabel =
 export interface BirthInput {
   id: string;
   fullName: string; // Vyavaharika Nama (calling / official name)
+  isExample?: boolean; // Only the built-in demos have translatable display names.
+  exampleKind?: 'newborn';
   janmaNama?: string; // Optional Janma Nama / Rashi Nama starting from Birth Pada Akshara
   birthDate: string; // YYYY-MM-DD
   birthTime: string; // HH:MM:SS
+  utcOffsetMinutes?: number; // Minutes east of UTC, to distinguish repeated local times.
   placeName: string;
   latitude: number;
   longitude: number;
@@ -51,6 +55,7 @@ export interface CalculationConfig {
   houseSystem: HouseSystemMode;
   dashaYearDays: number; // Default: 365.2425
   includeRahuKetuAspects?: boolean;
+  dashaSystem?: 'VIMSHOTTARI' | 'ASHTOTTARI'; // Default: VIMSHOTTARI
 }
 
 export interface NormalizedBirthInput extends BirthInput {
@@ -98,7 +103,24 @@ export interface RawHouseOutput {
   highLatitudeWarning?: string;
 }
 
+export interface LuminaryRange {
+  startDate: string;
+  endDate: string;
+  latitude: number;
+  longitude: number;
+  ianaTimezone: string;
+}
+
+export interface LuminarySample {
+  utcIso: string;
+  sunLon: number;
+  moonLon: number;
+  sunriseIso: string;
+  fallback: boolean;
+}
+
 export interface IEphemerisProvider {
+  calculateLuminaries(input: LuminaryRange): Promise<LuminarySample[]>;
   calculatePositions(
     input: NormalizedBirthInput,
     config: CalculationConfig,
@@ -185,7 +207,10 @@ export interface ShadbalaMetric {
     cheshtaBala: number;
     naisargikaBala: number;
     drikBala: number;
+    saptavargajaBala: number; // sub-component of sthanaBala
+    shadVargaBala: number;    // sub-component: 6-varga score
   };
+  vimshopakaBala: number; // 0..20 five-varga Vimshopaka score
 }
 
 export interface PanchangaDetails {
@@ -242,15 +267,19 @@ export interface ChartSnapshot {
   maitriMatrix: Record<SevenPlanetName, Record<SevenPlanetName, DignityLabel>>;
   shadbala: Record<SevenPlanetName, ShadbalaMetric>;
   ashtakavarga: {
-    bav: Record<SevenPlanetName, number[]>;
-    sav: number[];
+    bav: Record<SevenPlanetName, number[]>;      // raw BAV, 7x12
+    sav: number[];                                // raw SAV, 12
+    bavSodhita: Record<SevenPlanetName, number[]>; // after Trikona Sodhana
+    savSodhita: number[];                         // after both Sodhanas (primary display)
   };
-  dashas: DashaNode[];
+  dashas: DashaNode[];          // Vimshottari
+  dashas2?: DashaNode[];        // Ashtottari (only when ashtottariApplicable=true)
+  ashtottariApplicable?: boolean;
   yogas: YogaMatch[];
   createdAt: string;
 }
 
-export type ReportLanguage = 'en' | 'te' | 'hi';
+export type ReportLanguage = 'en' | 'te' | 'hi' | 'sa';
 
 export interface PhalitaCitationTag {
   id: string;
@@ -295,5 +324,90 @@ export interface GeocodeResult {
   longitude: number;
   ianaTimezone: string;
   country?: string;
-  source: 'nominatim' | 'google-maps';
+  source: 'local' | 'nominatim' | 'google-maps';
+}
+
+// ─── Muhurtha / Electional ───────────────────────────────────────────────────
+
+export interface MuhurthaScore {
+  date: string;
+  time: string;
+  tithi: { number: number; name: string; quality: 'shubha' | 'madhya' | 'ashubha' };
+  vara: { name: string; quality: 'soumya' | 'krura' };
+  nakshatra: { name: string; index: number; type: string; quality: 'shubha' | 'madhya' | 'ashubha' };
+  nityaYoga: { name: string; quality: 'shubha' | 'ashubha' };
+  karana: { name: string; quality: 'shubha' | 'ashubha' };
+  totalScore: number;
+  recommendation: 'excellent' | 'good' | 'neutral' | 'avoid';
+  activityType: MuhurthaActivityType;
+}
+
+export interface MuhurthaRequest {
+  startDate: string;
+  endDate: string;
+  activityType: MuhurthaActivityType;
+  placeName: string;
+  latitude: number;
+  longitude: number;
+  ianaTimezone: string;
+  topN?: number;
+}
+
+// ─── Gochara / Transit ───────────────────────────────────────────────────────
+
+export interface TransitPlanetResult {
+  planet: PlanetName;
+  transitLongitude: number;
+  transitRashi: string;
+  transitRashiIndex: number;
+  transitNakshatra: string;
+  transitHouseFromLagna: number;
+  transitHouseFromMoon: number;
+  isRetrograde: boolean;
+  dignity: DignityLabel;
+  gochara: {
+    isAuspicious: boolean;
+    hasVedha: boolean;
+    vedhaObstructor?: PlanetName;
+    quality: 'shubha' | 'madhya' | 'ashubha';
+    description: string;
+  };
+  natalConjunctions: PlanetName[];
+  natalAspects: number[];
+}
+
+export interface GocharaResult {
+  chartId: string;
+  transitDate: string;
+  natalMoonRashi: string;
+  natalMoonRashiIndex: number;
+  natalLagnaRashiIndex: number;
+  planets: TransitPlanetResult[];
+  overallQuality: 'shubha' | 'madhya' | 'ashubha';
+  summary: string;
+}
+
+// ─── Kundali Milan / Ashta Koota ─────────────────────────────────────────────
+
+export interface KootaResult {
+  name: string;
+  sanskritName: string;
+  maxScore: number;
+  score: number;
+  hasDosha: boolean;
+  doshaName?: string;
+  description: string;
+}
+
+export interface KundaliMilanResult {
+  chart1Id: string;
+  chart2Id: string;
+  chart1Name: string;
+  chart2Name: string;
+  kootas: KootaResult[];
+  totalScore: number;
+  maxScore: 36;
+  compatibility: 'excellent' | 'good' | 'acceptable' | 'poor' | 'incompatible';
+  mangalDosha: { chart1: boolean; chart2: boolean; isCancelled: boolean };
+  summary: string;
 }

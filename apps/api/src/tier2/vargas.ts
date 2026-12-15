@@ -1,5 +1,5 @@
 import { RASHIS, type RashiDefinition } from '@jyotisham/contracts';
-import { normalizeLongitude } from './panchanga.js';
+import { longitudeSector, normalizeLongitude } from './panchanga.js';
 
 export function getRashiInfo(siderealLongitude: number): {
   rashiIndex: number; // 1..12
@@ -64,18 +64,8 @@ export function getBhavaChalitHouse(
 
 /** D9 Navamsha Mapping Algorithm (Section 4.2) */
 export function getD9Rashi(siderealLongitude: number): number {
-  const lon = normalizeLongitude(siderealLongitude);
-  const { rashiIndex: R, degreeInRashi } = getRashiInfo(lon);
-  const nIdx = Math.min(8, Math.max(0, Math.floor(degreeInRashi / (30 / 9))));
-
-  // Movable (1,4,7,10), Fixed (2,5,8,11), Dual (3,6,9,12)
-  if (R % 3 === 1) {
-    return ((R - 1 + nIdx) % 12) + 1;
-  }
-  if (R % 3 === 2) {
-    return ((R - 1 + 8 + nIdx) % 12) + 1;
-  }
-  return ((R - 1 + 4 + nIdx) % 12) + 1;
+  // Each successive pada advances one Navamsha sign, starting with Aries.
+  return longitudeSector(siderealLongitude, 108) % 12 + 1;
 }
 
 /** D10 Dashamsha Mapping Algorithm (Section 4.2) */
@@ -98,9 +88,9 @@ export function getD24Rashi(siderealLongitude: number): number {
 
 /** D7 Saptamsha Mapping Algorithm (Section 4.2) */
 export function getD7Rashi(siderealLongitude: number): number {
-  const lon = normalizeLongitude(siderealLongitude);
-  const { rashiIndex: R, degreeInRashi } = getRashiInfo(lon);
-  const sapIdx = Math.min(6, Math.max(0, Math.floor(degreeInRashi / (30 / 7))));
+  const sector = longitudeSector(siderealLongitude, 84);
+  const R = Math.floor(sector / 7) + 1;
+  const sapIdx = sector % 7;
   const isOdd = R % 2 === 1;
   return isOdd ? ((R - 1 + sapIdx) % 12) + 1 : ((R - 1 + 6 + sapIdx) % 12) + 1;
 }

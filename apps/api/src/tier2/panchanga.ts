@@ -4,7 +4,6 @@ import {
   NAKSHATRAS,
   NAKSHATRA_SPAN_DEG,
   NITYA_YOGA_NAMES,
-  PADA_SPAN_DEG,
   RASHIS,
   TITHI_NAMES,
   VARA_DEFINITIONS,
@@ -20,6 +19,13 @@ export function normalizeLongitude(deg: number): number {
   return m < 0 ? m + 360 : m;
 }
 
+/** Zero-based half-open sector. Snap only floating-point noise at exact boundaries. */
+export function longitudeSector(degrees: number, count: number): number {
+  const index = normalizeLongitude(degrees) * count / 360;
+  const tolerance = 2 * Number.EPSILON * index;
+  return Math.min(count - 1, Math.floor(index + tolerance));
+}
+
 export function getNakshatraPada(siderealLongitude: number): {
   nakshatra: NakshatraDefinition;
   nakshatraIndex: number;
@@ -28,9 +34,10 @@ export function getNakshatraPada(siderealLongitude: number): {
   birthPadaSyllable: string;
 } {
   const lon = normalizeLongitude(siderealLongitude);
-  const nakshatraIndex = Math.min(27, Math.max(1, Math.floor(lon / NAKSHATRA_SPAN_DEG) + 1));
-  const traversedDeg = lon - (nakshatraIndex - 1) * NAKSHATRA_SPAN_DEG;
-  const pada = Math.min(4, Math.max(1, Math.floor(traversedDeg / PADA_SPAN_DEG) + 1));
+  const globalPada = longitudeSector(lon, 108);
+  const nakshatraIndex = Math.floor(globalPada / 4) + 1;
+  const traversedDeg = Math.max(0, lon - (nakshatraIndex - 1) * NAKSHATRA_SPAN_DEG);
+  const pada = globalPada % 4 + 1;
   const nakshatra = NAKSHATRAS[nakshatraIndex - 1];
   const birthPadaSyllable = nakshatra.padas[pada - 1];
 
@@ -84,7 +91,7 @@ export function computeJanmaPanchanga(
 
   // Nitya Yoga
   const yogaDegrees = normalizeLongitude(sunLon + moonLon);
-  const nityaYogaIndex = Math.min(27, Math.max(1, Math.floor(yogaDegrees / NAKSHATRA_SPAN_DEG) + 1));
+  const nityaYogaIndex = longitudeSector(yogaDegrees, 27) + 1;
   const nityaYogaName = NITYA_YOGA_NAMES[nityaYogaIndex - 1];
 
   // Karana (Half-Tithi)

@@ -14,11 +14,7 @@ const API_BASE =
 export interface HealthResponse {
   status: string;
   service: string;
-  persistence: {
-    mode: 'mongodb' | 'in-memory-fallback';
-    connected: boolean;
-    message: string;
-  };
+  storage: 'browser-only';
   ganita: {
     status: string;
     url: string;
@@ -38,6 +34,7 @@ export interface ChartListItem {
 
 export interface DashaTargetResponse {
   targetDate: string;
+  targetInstant: string;
   activeChain: {
     mahadasha: DashaNode | null;
     antardasha: DashaNode | null;
@@ -67,19 +64,17 @@ export async function fetchHealth(): Promise<HealthResponse> {
   return handleJson<HealthResponse>(res);
 }
 
-export async function geocodePlace(query: string): Promise<GeocodeResult[]> {
+export async function geocodePlace(
+  query: string,
+  { local, signal }: { local: boolean; signal: AbortSignal },
+): Promise<{ results: GeocodeResult[]; unavailable?: boolean }> {
+  const params = new URLSearchParams({ q: query });
+  if (local) params.set('local', '1');
   const res = await fetch(
-    `${API_BASE}/api/v1/geocode?q=${encodeURIComponent(query)}`,
-    { cache: 'no-store' },
+    `${API_BASE}/api/v1/geocode?${params}`,
+    { cache: 'no-store', signal },
   );
-  const data = await handleJson<{ results: GeocodeResult[] }>(res);
-  return data.results;
-}
-
-export async function listSavedCharts(): Promise<ChartListItem[]> {
-  const res = await fetch(`${API_BASE}/api/v1/charts`, { cache: 'no-store' });
-  const data = await handleJson<{ charts: ChartListItem[] }>(res);
-  return data.charts;
+  return handleJson(res);
 }
 
 export async function calculateChart(
@@ -90,13 +85,6 @@ export async function calculateChart(
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ birthInput, config }),
-  });
-  return handleJson<ChartSnapshot>(res);
-}
-
-export async function fetchChartById(chartId: string): Promise<ChartSnapshot> {
-  const res = await fetch(`${API_BASE}/api/v1/charts/${encodeURIComponent(chartId)}`, {
-    cache: 'no-store',
   });
   return handleJson<ChartSnapshot>(res);
 }
@@ -149,10 +137,12 @@ export async function streamReport(
     onMeta?: (meta: Pick<PhalitaReport, 'chartId' | 'language' | 'mode' | 'isMinorSafeMode' | 'disclaimer'>) => void;
     onSection?: (section: PhalitaReport['sections'][number]) => void;
   },
+  signal?: AbortSignal,
 ): Promise<PhalitaReport> {
   const res = await fetch(
     `${API_BASE}/api/v1/charts/${encodeURIComponent(chartId)}/report?stream=true`,
     {
+      signal,
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -220,6 +210,51 @@ export async function streamReport(
   return generateReport(chartId, language, useGemini);
 }
 
-export function getPdfDownloadUrl(chartId: string): string {
-  return `${API_BASE}/api/v1/charts/${encodeURIComponent(chartId)}/pdf`;
+export function getPdfDownloadUrl(chartId: string, language: ReportLanguage): string {
+  return `${API_BASE}/api/v1/charts/${encodeURIComponent(chartId)}/pdf?language=${encodeURIComponent(language)}`;
+}
+
+// ── New features ──────────────────────────────────────────────────────────────
+
+export async function getGochara(
+  chartId: string,
+  date: string,
+): Promise<import('@jyotisham/contracts').GocharaResult> {
+  const res = await fetch(
+    `${API_BASE}/api/v1/charts/${encodeURIComponent(chartId)}/gochara?date=${encodeURIComponent(date)}`,
+    { cache: 'no-store' },
+  );
+  return handleJson<import('@jyotisham/contracts').GocharaResult>(res);
+}
+
+export async function computeMilan(
+  chart1Id: string,
+  chart2Id: string,
+  fallbacks?: {
+    chart1Input?: { birthInput: BirthInput; config: CalculationConfig };
+    chart2Input?: { birthInput: BirthInput; config: CalculationConfig };
+  },
+): Promise<import('@jyotisham/contracts').KundaliMilanResult> {
+  const res = await fetch(`${API_BASE}/api/v1/milan`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ chart1Id, chart2Id, ...fallbacks }),
+  });
+  return handleJson<import('@jyotisham/contracts').KundaliMilanResult>(res);
+}
+
+interface MuhurthaResponse {
+  slots: import('@jyotisham/contracts').MuhurthaScore[];
+  sunriseFallbackUsed: boolean;
+}
+
+export async function findMuhurtha(
+  request: import('@jyotisham/contracts').MuhurthaRequest,
+): Promise<MuhurthaResponse> {
+  const res = await fetch(`${API_BASE}/api/v1/muhurtha/find`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(request),
+  });
+  return handleJson<MuhurthaResponse>(res);
 }

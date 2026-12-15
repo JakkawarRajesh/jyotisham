@@ -1,10 +1,14 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
-import { Calendar, ChevronDown, ChevronRight, Clock } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ChevronDown, ChevronRight, Clock } from 'lucide-react';
 import type { ChartSnapshot, DashaNode } from '@jyotisham/contracts';
 import { queryDashaForDate, type DashaTargetResponse } from '../lib/api';
+import { useLanguage } from '../i18n';
+import { readingHelp } from './readingHelp';
+import { localDate } from '../lib/localDate';
 import { InfoTip } from './InfoTip';
+import { GrahaEmblem } from './VedicSymbols';
 
 interface DashaExplorerProps {
   snapshot: ChartSnapshot;
@@ -22,42 +26,52 @@ const PLANET_BAND_TONES: Record<string, string> = {
   Mercury: 'bg-[#166534]',
 };
 
-function formatIsoDate(iso: string): string {
-  return iso.slice(0, 10);
-}
-
 export function DashaExplorer({ snapshot }: DashaExplorerProps) {
+  const timeZone = snapshot.birthInput.ianaTimezone;
+  const formatIsoDate = (iso: string) => localDate(timeZone, iso);
+  const { language, t: tr, tPlanet, tPlanetShort, tHouseShort, tNakshatra } = useLanguage();
+  const initialNowMs = Date.now();
+  const [dashaTab, setDashaTab] = useState<'VIMSHOTTARI' | 'ASHTOTTARI'>('VIMSHOTTARI');
+  const activeDashas = dashaTab === 'ASHTOTTARI' && snapshot.dashas2 ? snapshot.dashas2 : snapshot.dashas;
   const [expandedMd, setExpandedMd] = useState<string | null>(() => {
-    const now = Date.now();
     const active = snapshot.dashas.find(
-      (md) => Date.parse(md.startDate) <= now && now < Date.parse(md.endDate),
+      (md) => Date.parse(md.startDate) <= initialNowMs && initialNowMs < Date.parse(md.endDate),
     );
     return active ? `${active.lord}-${active.startDate}` : null;
   });
   const [expandedAd, setExpandedAd] = useState<string | null>(null);
-  const [targetDate, setTargetDate] = useState<string>(() =>
-    new Date().toISOString().slice(0, 10),
-  );
+  const [targetDate, setTargetDate] = useState(() => formatIsoDate(snapshot.createdAt));
+  const [nowMs, setNowMs] = useState(initialNowMs);
   const [targetResult, setTargetResult] = useState<DashaTargetResponse | null>(null);
   const [loadingTarget, setLoadingTarget] = useState(false);
   const [targetError, setTargetError] = useState<string | null>(null);
 
-  const nowMs = Date.now();
+  useEffect(() => {
+    const now = Date.now();
+    const active = snapshot.dashas.find(
+      (md) => Date.parse(md.startDate) <= now && now < Date.parse(md.endDate),
+    );
+    setDashaTab('VIMSHOTTARI');
+    setNowMs(now);
+    setTargetDate(localDate(timeZone, now));
+    setExpandedMd(active ? `${active.lord}-${active.startDate}` : null);
+  }, [snapshot, timeZone]);
+
   const totalYears = useMemo(
-    () => snapshot.dashas.reduce((acc, md) => acc + md.durationYears, 0) || 120,
-    [snapshot.dashas],
+    () => activeDashas.reduce((acc, md) => acc + md.durationYears, 0) || 120,
+    [activeDashas],
   );
 
   const activeMdKey = useMemo(() => {
-    const active = snapshot.dashas.find(
+    const active = activeDashas.find(
       (md) => Date.parse(md.startDate) <= nowMs && nowMs < Date.parse(md.endDate),
     );
     return active ? `${active.lord}-${active.startDate}` : null;
-  }, [snapshot.dashas, nowMs]);
+  }, [activeDashas, nowMs]);
 
-  const birthMs = Date.parse(snapshot.dashas[0]?.startDate ?? snapshot.createdAt);
+  const birthMs = Date.parse(activeDashas[0]?.startDate ?? snapshot.createdAt);
   const endMs = Date.parse(
-    snapshot.dashas[snapshot.dashas.length - 1]?.endDate ?? snapshot.createdAt,
+    activeDashas[activeDashas.length - 1]?.endDate ?? snapshot.createdAt,
   );
   const nowPercent =
     endMs > birthMs
@@ -68,80 +82,114 @@ export function DashaExplorer({ snapshot }: DashaExplorerProps) {
     e.preventDefault();
     setLoadingTarget(true);
     setTargetError(null);
+    setTargetResult(null);
     try {
       const data = await queryDashaForDate(snapshot.id, targetDate);
       setTargetResult(data);
     } catch (err) {
-      setTargetError(err instanceof Error ? err.message : 'Unable to resolve Dasha date');
+      setTargetError(err instanceof Error ? err.message : tr('Unable to resolve Dasha date'));
     } finally {
       setLoadingTarget(false);
     }
   }
 
   return (
-    <section className="rounded-2xl border bg-parchment-card p-6">
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div>
+    <section id="dasha" className="min-w-0 rounded-2xl border bg-parchment-card p-4 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+        <div className="min-w-0 flex-[1_1_22rem]">
           <h2 className="flex items-center gap-2 font-serif text-2xl font-normal text-parchment-ink">
-            <span>Vimshottari Dasha Chakra</span>
+            <span>{dashaTab === 'ASHTOTTARI' ? tr('Ashtottari Dasha Chakra') : tr('Vimshottari Dasha Chakra')}</span>
             <InfoTip
-              title="Vimshottari Dasha System"
-              description="120-year planetary period cycle calculated from the Moon's birth Nakshatra balance. Expands from Mahadasha (major era) → Antardasha (sub-period) → Pratyantardasha → Sookshma."
+              title={dashaTab === 'ASHTOTTARI' ? tr('Ashtottari Dasha System') : tr('Vimshottari Dasha System')}
+              description={dashaTab === 'ASHTOTTARI' ? tr('108-year conditional planetary period system applied when Rahu occupies a Kendra or Trikona (other than Lagna) from the Lagna lord. Excludes Ketu across 8 planetary lords.') : tr("120-year planetary period cycle calculated from the Moon's birth Nakshatra balance. Expands from Mahadasha (major era) → Antardasha (sub-period) → Pratyantardasha → Sookshma.")}
             />
           </h2>
           <p className="mt-1 text-sm text-parchment-secondary">
-            120-Varsha Nakshatra cycle from {snapshot.panchanga.nakshatra.name} Pada{' '}
-            {snapshot.panchanga.nakshatra.pada} ({snapshot.config.dashaYearDays}-day{' '}
-            {snapshot.config.dashaYearDays === 360 ? 'Savana' : 'Saura'} Varsha)
+            {dashaTab === 'ASHTOTTARI'
+              ? tr('108-Varsha Ashtottari cycle from')
+              : tr('120-Varsha Nakshatra cycle from')}{' '}
+            {tNakshatra(snapshot.panchanga.nakshatra.name)} {tr('Pada')}{' '}
+            {snapshot.panchanga.nakshatra.pada}
           </p>
+          {snapshot.ashtottariApplicable && snapshot.dashas2 && (
+            <div className="mt-2 flex flex-wrap gap-1">
+              {(['VIMSHOTTARI', 'ASHTOTTARI'] as const).map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setDashaTab(tab)}
+                  className={`rounded-lg px-3 py-1 text-xs font-medium transition-colors ease-craft ${
+                    dashaTab === tab
+                      ? 'bg-parchment-accent text-[#fdfbf7]'
+                      : 'border text-parchment-secondary hover:text-parchment-ink'
+                  }`}
+                >
+                  {tab === 'VIMSHOTTARI' ? tr('Vimshottari (120y)') : tr('Ashtottari (108y)')}
+                </button>
+              ))}
+              <span className="ml-1 self-center text-[11px] text-parchment-muted">
+                {tr('Rahu in')} {tHouseShort(snapshot.grahas.find(g => g.planet === 'Rahu')?.house ?? 1)} → {tr('Ashtottari applicable')}
+              </span>
+            </div>
+          )}
         </div>
 
-        <form onSubmit={handleTargetLookup} className="flex items-center gap-2">
-          <div className="relative flex items-center">
-            <Calendar className="pointer-events-none absolute left-3 h-4 w-4 text-parchment-muted" strokeWidth={1.5} />
+        {dashaTab === 'VIMSHOTTARI' && (
+          <form onSubmit={handleTargetLookup} className="dasha-lookup">
             <input
               type="date"
+              required
+              disabled={loadingTarget}
               value={targetDate}
-              onChange={(e) => setTargetDate(e.target.value)}
-              aria-label="Target Dasha date"
-              className="h-9 rounded-lg border bg-parchment-raised pl-9 pr-3 font-mono text-xs text-parchment-ink tabular-nums focus:border-parchment-accent focus:outline-none"
+              onChange={(e) => {
+                setTargetDate(e.target.value);
+                setTargetError(null);
+                setTargetResult(null);
+              }}
+              aria-label={tr('Target Dasha date')}
+              className="h-10 min-w-0 w-full rounded-lg border bg-parchment-page px-3 text-sm text-parchment-ink tabular-nums focus:border-parchment-accent focus:outline-none"
             />
-          </div>
-          <button
-            type="submit"
-            disabled={loadingTarget}
-            className="h-9 rounded-lg bg-parchment-accent px-4 text-xs font-medium text-[#fdfbf7] transition-colors ease-craft hover:bg-parchment-accentHover disabled:opacity-50"
-          >
-            {loadingTarget ? 'Calculating' : 'Check Dasha Date'}
-          </button>
-        </form>
+            <button
+              type="submit"
+              disabled={loadingTarget}
+              className="h-10 whitespace-nowrap rounded-lg bg-parchment-accent px-4 text-sm font-medium text-[#fdfbf7] transition-colors ease-craft hover:bg-parchment-accentHover disabled:opacity-50"
+            >
+              {loadingTarget ? tr('Calculating') : tr('Check Dasha Date')}
+            </button>
+          </form>
+        )}
       </div>
 
-      {targetError && (
+      <p className="mt-3 text-sm leading-relaxed text-parchment-secondary">{readingHelp[language].periods}</p>
+
+      {dashaTab === 'VIMSHOTTARI' && targetError && (
         <p className="mt-3 text-xs text-[#b91c1c]">{targetError}</p>
       )}
 
-      {targetResult && (
-        <div className="mt-4 rounded-xl border bg-parchment-raised/70 p-4">
+      {dashaTab === 'VIMSHOTTARI' && targetResult && (
+        <div key={targetResult.targetDate} className="mt-4 rounded-xl border bg-parchment-raised/70 p-4 animate-panel-swap">
           <div className="flex items-center gap-2 text-xs font-medium text-parchment-secondary">
             <Clock className="h-4 w-4 text-parchment-accent" strokeWidth={1.5} />
-            <span>Active Dasha Chain on {targetResult.targetDate}</span>
+            <span>{tr('Active Dasha Chain on')} {targetResult.targetDate} · {new Date(targetResult.targetInstant).toLocaleTimeString('en-GB', { timeZone, hour: '2-digit', minute: '2-digit' })} ({timeZone})</span>
           </div>
           <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
             {(['mahadasha', 'antardasha', 'pratyantardasha', 'sookshmadasha'] as const).map(
               (tier) => {
                 const node = targetResult.activeChain[tier];
                 const labels: Record<typeof tier, string> = {
-                  mahadasha: 'Mahadasha (MD)',
-                  antardasha: 'Antardasha (AD)',
-                  pratyantardasha: 'Pratyantardasha (PD)',
-                  sookshmadasha: 'Sookshma (SD)',
+                  mahadasha: tr('Mahadasha (MD)'),
+                  antardasha: tr('Antardasha (AD)'),
+                  pratyantardasha: tr('Pratyantardasha (PD)'),
+                  sookshmadasha: tr('Sookshma (SD)'),
                 };
                 return (
                   <div key={tier} className="rounded-lg border bg-parchment-card p-3">
                     <div className="text-xs text-parchment-muted">{labels[tier]}</div>
-                    <div className="mt-1 text-base font-medium text-parchment-ink">
-                      {node?.lord ?? '—'}
+                    <div className="mt-1 flex items-center gap-1.5 text-base font-medium text-parchment-ink">
+                      {node?.lord && (
+                        <GrahaEmblem planet={node.lord} size={15} className="text-parchment-accent" />
+                      )}
+                      <span>{node ? tPlanet(node.lord) : '—'}</span>
                     </div>
                     {node && (
                       <div className="mt-1 font-mono text-[11px] text-parchment-secondary tabular-nums">
@@ -156,19 +204,19 @@ export function DashaExplorer({ snapshot }: DashaExplorerProps) {
         </div>
       )}
 
-      {/* Linear 0-120 Year Timeline Bar */}
+      {/* The first period starts part-way through its cycle at birth. */}
       <div className="mt-6">
-        <div className="mb-2 flex items-center justify-between text-xs text-parchment-muted">
-          <span>0y ({formatIsoDate(snapshot.dashas[0]?.startDate ?? '')})</span>
+        <div className="dasha-scale mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-parchment-muted">
+          <span>0 {tr('Varsha')} ({formatIsoDate(activeDashas[0]?.startDate ?? '')})</span>
           <span className="font-medium text-parchment-accent">
-            Vartamana Dasha ({new Date().toISOString().slice(0, 10)})
+            {tr('Vartamana Dasha')} ({localDate(timeZone, nowMs)})
           </span>
-          <span>120y</span>
+          <span>{Number(totalYears.toFixed(2))} {tr('Varsha')}</span>
         </div>
 
         <div className="relative h-10 w-full overflow-hidden rounded-lg border bg-parchment-raised">
           <div className="flex h-full w-full">
-            {snapshot.dashas.map((md) => {
+            {activeDashas.map((md) => {
               const widthPct = (md.durationYears / totalYears) * 100;
               const mdKey = `${md.lord}-${md.startDate}`;
               const isCurrent = mdKey === activeMdKey;
@@ -178,12 +226,12 @@ export function DashaExplorer({ snapshot }: DashaExplorerProps) {
                   type="button"
                   onClick={() => setExpandedMd(expandedMd === mdKey ? null : mdKey)}
                   style={{ width: `${widthPct}%` }}
-                  title={`${md.lord} Mahadasha: ${formatIsoDate(md.startDate)} to ${formatIsoDate(md.endDate)} (${md.durationYears.toFixed(2)}y)`}
-                  className={`relative flex h-full items-center justify-center border-r border-[#fdfbf7]/30 px-1 text-[11px] font-medium text-[#fdfbf7] transition-opacity ease-craft hover:opacity-90 ${
+                  title={`${tPlanet(md.lord)} ${tr('Mahadasha')}: ${formatIsoDate(md.startDate)} → ${formatIsoDate(md.endDate)} (${md.durationYears.toFixed(2)} ${tr('Varsha')})`}
+                  className={`relative flex h-full min-w-0 shrink-0 items-center justify-center overflow-hidden border-r border-[#fdfbf7]/30 text-[11px] font-medium text-[#fdfbf7] transition-opacity ease-craft hover:opacity-90 ${
                     PLANET_BAND_TONES[md.lord] ?? 'bg-[#5e554a]'
                   } ${isCurrent ? 'ring-2 ring-inset ring-[#fdfbf7]' : ''}`}
                 >
-                  {widthPct > 5 ? md.lord.slice(0, 3) : ''}
+                  {widthPct > 5 ? tPlanetShort(md.lord) : ''}
                 </button>
               );
             })}
@@ -197,7 +245,7 @@ export function DashaExplorer({ snapshot }: DashaExplorerProps) {
 
       {/* Expandable MD -> AD -> PD Hierarchy */}
       <div className="mt-6 divide-y rounded-xl border bg-parchment-card">
-        {snapshot.dashas.map((md) => {
+        {activeDashas.map((md) => {
           const mdKey = `${md.lord}-${md.startDate}`;
           const isOpen = expandedMd === mdKey;
           const isCurrentMd = mdKey === activeMdKey;
@@ -207,38 +255,43 @@ export function DashaExplorer({ snapshot }: DashaExplorerProps) {
               <button
                 type="button"
                 onClick={() => setExpandedMd(isOpen ? null : mdKey)}
-                className={`flex h-10 w-full items-center justify-between px-4 text-left text-sm transition-colors ease-craft hover:bg-parchment-raised/60 ${
+                className={`flex min-h-10 w-full flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2 text-left text-sm transition-colors ease-craft hover:bg-parchment-raised/60 ${
                   isCurrentMd ? 'bg-parchment-accent/5' : ''
                 }`}
               >
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2.5 sm:gap-3">
                   {isOpen ? (
                     <ChevronDown className="h-4 w-4 text-parchment-muted" strokeWidth={1.5} />
                   ) : (
                     <ChevronRight className="h-4 w-4 text-parchment-muted" strokeWidth={1.5} />
                   )}
+                  <GrahaEmblem
+                    planet={md.lord}
+                    size={15}
+                    className={isCurrentMd ? 'text-parchment-accent' : 'text-parchment-secondary'}
+                  />
                   <span className="font-medium text-parchment-ink">
-                    {md.lord} Mahadasha
+                    {tPlanet(md.lord)} {tr('Mahadasha')}
                   </span>
                   {isCurrentMd && (
                     <span className="rounded bg-parchment-accent/10 px-2 py-0.5 text-[11px] font-medium text-parchment-accent">
-                      Vartamana (Active)
+                      {tr('Vartamana (Active)')}
                     </span>
                   )}
                 </div>
 
-                <div className="flex items-center gap-6 font-mono text-xs text-parchment-secondary tabular-nums">
+                <div className="flex items-center gap-3 pl-6 font-mono text-xs text-parchment-secondary tabular-nums sm:gap-6 sm:pl-0">
                   <span>
                     {formatIsoDate(md.startDate)} → {formatIsoDate(md.endDate)}
                   </span>
-                  <span className="w-16 text-right text-parchment-muted">
-                    {md.durationYears.toFixed(2)}y
+                  <span className="min-w-14 shrink-0 whitespace-nowrap text-right text-parchment-muted sm:min-w-16">
+                    {md.durationYears.toFixed(2).replace(/\.00$/, '')} {tr('Varsha')}
                   </span>
                 </div>
               </button>
 
               {isOpen && md.children && (
-                <div className="border-t bg-parchment-page/60 px-6 py-2">
+                <div className="border-t bg-parchment-page/60 px-3 py-2 sm:px-6 animate-panel-swap">
                   {md.children.map((ad: DashaNode) => {
                     const adKey = `${mdKey}-${ad.lord}-${ad.startDate}`;
                     const adOpen = expandedAd === adKey;
@@ -250,7 +303,7 @@ export function DashaExplorer({ snapshot }: DashaExplorerProps) {
                         <button
                           type="button"
                           onClick={() => setExpandedAd(adOpen ? null : adKey)}
-                          className="flex h-9 w-full items-center justify-between px-2 text-left text-xs transition-colors ease-craft hover:bg-parchment-raised/50"
+                          className="flex min-h-9 w-full flex-wrap items-center justify-between gap-x-4 gap-y-1 px-2 py-1.5 text-left text-xs transition-colors ease-craft hover:bg-parchment-raised/50"
                         >
                           <div className="flex items-center gap-2">
                             {adOpen ? (
@@ -259,26 +312,26 @@ export function DashaExplorer({ snapshot }: DashaExplorerProps) {
                               <ChevronRight className="h-4 w-4 text-parchment-muted" strokeWidth={1.5} />
                             )}
                             <span className="font-medium text-parchment-ink">
-                              {md.lord} / {ad.lord}
+                              {tPlanet(md.lord)} / {tPlanet(ad.lord)}
                             </span>
                             {isCurrentAd && (
                               <span className="text-[11px] font-medium text-parchment-accent">
-                                Active
+                                {tr('Active')}
                               </span>
                             )}
                           </div>
-                          <div className="flex items-center gap-6 font-mono text-parchment-secondary tabular-nums">
+                          <div className="flex items-center gap-3 pl-6 font-mono text-parchment-secondary tabular-nums sm:gap-6 sm:pl-0">
                             <span>
                               {formatIsoDate(ad.startDate)} → {formatIsoDate(ad.endDate)}
                             </span>
-                            <span className="w-16 text-right text-parchment-muted">
-                              {ad.durationYears.toFixed(2)}y
+                            <span className="min-w-14 shrink-0 whitespace-nowrap text-right text-parchment-muted sm:min-w-16">
+                              {ad.durationYears.toFixed(2).replace(/\.00$/, '')} {tr('Varsha')}
                             </span>
                           </div>
                         </button>
 
                         {adOpen && ad.children && (
-                          <div className="mb-2 ml-6 rounded-lg border bg-parchment-card p-2">
+                          <div className="mb-2 ml-6 rounded-lg border bg-parchment-card p-2 animate-panel-swap">
                             <div className="grid grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-3">
                               {ad.children.map((pd: DashaNode) => {
                                 const isCurrentPd =
@@ -294,7 +347,7 @@ export function DashaExplorer({ snapshot }: DashaExplorerProps) {
                                     }`}
                                   >
                                     <span className="font-medium">
-                                      {md.lord.slice(0, 2)}-{ad.lord.slice(0, 2)}-{pd.lord.slice(0, 2)}
+                                      {tPlanetShort(md.lord)}-{tPlanetShort(ad.lord)}-{tPlanetShort(pd.lord)}
                                     </span>
                                     <span>
                                       {formatIsoDate(pd.startDate)} → {formatIsoDate(pd.endDate)}

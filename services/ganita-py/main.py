@@ -2,7 +2,7 @@
 Tier 1 (Ganita) Astronomical Microservice — FastAPI + PySwissEph
 Drop-in compatible with services/ganita-ts HTTP contracts for Docker/Linux or MSVC environments.
 """
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Literal, Optional
 from zoneinfo import ZoneInfo
 
@@ -78,8 +78,58 @@ def health():
         "status": "ok",
         "tier": "Tier 1 Ganita Engine",
         "provider": "pyswisseph",
-        "version": swe.version(),
+        "version": swe.version,
     }
+
+
+class LuminaryRange(BaseModel):
+    startDate: date
+    endDate: date
+    latitude: float = Field(..., ge=-90, le=90)
+    longitude: float = Field(..., ge=-180, le=180)
+    ianaTimezone: str
+
+
+@app.post("/v1/ganita/luminaries")
+def calculate_luminaries(req: LuminaryRange):
+    if not 0 <= (req.endDate - req.startDate).days <= 90:
+        raise HTTPException(status_code=400, detail="Invalid date range")
+    try:
+        zone = ZoneInfo(req.ianaTimezone)
+    except (ValueError, KeyError) as exc:
+        raise HTTPException(status_code=400, detail="Unknown time zone") from exc
+    utc = datetime.combine(req.startDate, time.min, zone).astimezone(timezone.utc)
+    end = datetime.combine(req.endDate + timedelta(days=1), time.min, zone).astimezone(timezone.utc)
+    swe.set_sid_mode(swe.SIDM_LAHIRI, 0, 0)
+    flags = swe.FLG_SWIEPH | swe.FLG_SIDEREAL | swe.FLG_SPEED
+    samples = []
+    previous_date = None
+    while utc < end:
+        _, jd = swe.utc_to_jd(utc.year, utc.month, utc.day, utc.hour, utc.minute, utc.second, swe.GREG_CAL)
+        local_date = utc.astimezone(zone).date()
+        if local_date != previous_date:
+            previous_date = local_date
+            try:
+                status, rise = swe.rise_trans(
+                    jd, swe.SUN, swe.CALC_RISE | swe.BIT_DISC_CENTER,
+                    (req.longitude, req.latitude, 0.0), 1013.25, 15.0, swe.FLG_SWIEPH,
+                )
+                fallback = status != 0 or not jd <= rise[0] < jd + 1.5
+                if not fallback:
+                    sunrise = jd_ut_to_iso(rise[0], req.ianaTimezone)
+            except swe.Error:
+                fallback = True
+            if fallback:
+                sunrise = datetime.combine(local_date, time(6), zone).isoformat()
+        samples.append({
+            "utcIso": utc.isoformat(),
+            "sunLon": norm_deg(swe.calc_ut(jd, swe.SUN, flags)[0][0]),
+            "moonLon": norm_deg(swe.calc_ut(jd, swe.MOON, flags)[0][0]),
+            "sunriseIso": sunrise,
+            "fallback": fallback,
+        })
+        utc += timedelta(hours=1)
+    return samples
 
 
 @app.post("/v1/ganita/houses")

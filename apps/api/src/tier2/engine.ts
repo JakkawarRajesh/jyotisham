@@ -16,7 +16,6 @@ import {
   getRashiInfo,
   getWholeSignHouse,
 } from './vargas.js';
-import { computeVimshottariDashas } from './dasha.js';
 import {
   SEVEN_PLANETS,
   computeFunctionalRoles,
@@ -28,6 +27,7 @@ import {
 } from './relationships.js';
 import { computeAshtakavarga, computeShadbala } from './strength.js';
 import { ALL_YOGA_EVALUATORS } from './yogas.js';
+import { computeVimshottariDashas, computeAshtottariDashas, isAshtottariApplicable } from './dasha.js';
 
 /**
  * Pure Tier 2 (Shastra Rule Engine) pipeline:
@@ -72,8 +72,8 @@ export function buildChartSnapshot(params: {
       lagnaRashiInfo.rashiIndex,
     );
     const nak = getNakshatraPada(rawP.longitude);
-    const isRetrograde =
-      rawP.planet === 'Rahu' || rawP.planet === 'Ketu' ? true : rawP.speedLongitude < 0;
+    // The true lunar nodes can briefly move direct, unlike the mean nodes.
+    const isRetrograde = rawP.speedLongitude < 0;
     const isCombust = isPlanetCombust(rawP.planet, rawP.longitude, sunRaw.longitude, isRetrograde);
     const dignity = evaluatePlanetDignity(rawP.planet, rawP.longitude, maitriMatrix);
     const isVargottama = rashiIndex === getD9Rashi(rawP.longitude);
@@ -82,11 +82,13 @@ export function buildChartSnapshot(params: {
 
     return {
       planet: rawP.planet,
-      longitude: Number(rawP.longitude.toFixed(6)),
+      // Date lookup and strength calculations reuse these coordinates. Round only
+      // in display components so a point cannot move across a sign or pada.
+      longitude: rawP.longitude,
       latitude: Number(rawP.latitude.toFixed(6)),
       rashi: rashi.englishName,
       rashiIndex,
-      degreeInRashi: Number(degreeInRashi.toFixed(6)),
+      degreeInRashi,
       house,
       bhavaChalitHouse,
       nakshatra: nak.nakshatra.name,
@@ -137,6 +139,15 @@ export function buildChartSnapshot(params: {
     'PD',
   );
 
+  // Ashtottari Dasha (BPHS Ch. 46) — only when applicable
+  const rahuGraha = grahas.find((g) => g.planet === 'Rahu');
+  const ashtottariApplicable = rahuGraha
+    ? isAshtottariApplicable(lagnaRashiInfo.rashiIndex, rahuGraha.house)
+    : false;
+  const dashas2 = ashtottariApplicable
+    ? computeAshtottariDashas(moonRaw.longitude, input.utcIso, config.dashaYearDays, 'AD')
+    : undefined;
+
   const snapshot: ChartSnapshot = {
     id: chartId,
     birthInput: { ...input, id: chartId },
@@ -151,8 +162,8 @@ export function buildChartSnapshot(params: {
     lagna: {
       rashi: lagnaRashiInfo.rashi.englishName,
       rashiIndex: lagnaRashiInfo.rashiIndex,
-      degree: Number(raw.ascendantLongitude.toFixed(6)),
-      degreeInRashi: Number(lagnaRashiInfo.degreeInRashi.toFixed(6)),
+      degree: raw.ascendantLongitude,
+      degreeInRashi: lagnaRashiInfo.degreeInRashi,
       nakshatra: lagnaNak.nakshatra.name,
       nakshatraIndex: lagnaNak.nakshatraIndex,
       pada: lagnaNak.pada,
@@ -167,6 +178,8 @@ export function buildChartSnapshot(params: {
     shadbala,
     ashtakavarga,
     dashas,
+    dashas2,
+    ashtottariApplicable,
     yogas: [],
     createdAt: createdAt ?? new Date().toISOString(),
   };

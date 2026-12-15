@@ -62,7 +62,7 @@ function makeMahapurushaEvaluator(params: {
       involvedHouses: [g.house],
       cancellationNotes: g.isCombust ? [`${params.planet} is combust; expression is moderated`] : undefined,
       classicalSource: 'BPHS Ch. 75 (Pancha Mahapurusha Yoga)',
-      description: `${params.planet} occupies house ${g.house} (Kendra) in ${g.dignity} dignity (${g.rashi}).`,
+      description: `${params.planet} is in house ${g.house} in ${g.rashi}, a strong position for this planet (${g.dignity}).`,
     };
   };
 }
@@ -126,7 +126,7 @@ export const evaluateGajaKesariYoga: YogaEvaluator = (chart) => {
     involvedPlanets: ['Jupiter', 'Moon'],
     involvedHouses: Array.from(new Set([jup.house, moon.house])),
     classicalSource: 'BPHS Ch. 36 / Phaladeepika Ch. 6',
-    description: `Jupiter is in the ${relHouseFromMoon}th house (Kendra) from Moon, unafflicted by combustion or debilitation.`,
+    description: `Counting the Moon’s sign as house 1, Jupiter is in house ${relHouseFromMoon}. It is neither too close to the Sun nor in its weakest sign.`,
   };
 };
 
@@ -154,7 +154,7 @@ export const evaluateBudhadityaYoga: YogaEvaluator = (chart) => {
         ? [`Mercury is ${separation.toFixed(2)}° from Sun (combust orb, outside 3° inner burn)`]
         : undefined,
     classicalSource: 'BPHS Ch. 35 / Brihat Jataka',
-    description: `Sun and Mercury conjoin in house ${sun.house} (${sun.rashi}) with ${separation.toFixed(2)}° angular separation.`,
+    description: `The Sun and Mercury share house ${sun.house} (${sun.rashi}). They are ${separation.toFixed(2)}° apart.`,
   };
 };
 
@@ -202,7 +202,7 @@ export const evaluateRajaYoga: YogaEvaluator = (chart) => {
     involvedPlanets,
     involvedHouses,
     classicalSource: 'BPHS Ch. 41 (Raja Yoga)',
-    description: `Raja Yoga formed via Kendra-Trikona connection involving ${pairs.map(([a, b]) => (a === b ? `${a} (Yogakaraka)` : `${a} & ${b}`)).join(', ')}.`,
+    description: `The rulers of the angular houses (1, 4, 7, 10) and trine houses (1, 5, 9) are linked through ${pairs.map(([a, b]) => (a === b ? `${a} (rules both)` : `${a} and ${b}`)).join(', ')}.`,
   };
 };
 
@@ -235,7 +235,7 @@ export const evaluateDhanaYoga: YogaEvaluator = (chart) => {
     involvedPlanets,
     involvedHouses,
     classicalSource: 'BPHS Ch. 41 (Dhana Yoga)',
-    description: `Wealth (2nd/11th) and Trikona (1st/5th/9th) lords connect via ${matches.map(([a, b]) => `${a}-${b}`).join(', ')}.`,
+    description: `The rulers of houses associated with wealth (2 and 11) connect with those of houses 1, 5 or 9 through ${matches.map(([a, b]) => `${a} and ${b}`).join(', ')}.`,
   };
 };
 
@@ -264,8 +264,8 @@ export const evaluateVipareetaRajaYoga: YogaEvaluator = (chart) => {
     involvedHouses: Array.from(new Set(matches.map((m) => m.placedHouse))),
     classicalSource: 'BPHS Ch. 41 / Phaladeepika Ch. 6',
     description: matches
-      .map((m) => `${m.planet} (lord of ${m.rulesHouse}) placed in Dusthana house ${m.placedHouse}`)
-      .join('; '),
+      .map((m) => `${m.planet} rules house ${m.rulesHouse} and sits in house ${m.placedHouse}.`)
+      .join(' '),
   };
 };
 

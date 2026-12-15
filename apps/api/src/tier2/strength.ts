@@ -9,7 +9,7 @@ import {
   type ShadbalaMetric,
 } from '@jyotisham/contracts';
 import { normalizeLongitude } from './panchanga.js';
-import { getD7Rashi, getD9Rashi, getRashiInfo } from './vargas.js';
+import { getD7Rashi, getD9Rashi, getD10Rashi, getD24Rashi, getRashiInfo } from './vargas.js';
 import {
   DIGNITY_TABLE,
   SEVEN_PLANETS,
@@ -159,23 +159,54 @@ export function computeShadbala(params: {
 
     // 1. Sthana Bala
     const deepDebilLon = (spec.debilitSign - 1) * 30 + spec.deepDebilDeg;
-    const uchchaBala = (180 - angularDistance(g.longitude, deepDebilLon)) / 3;
+    // BPHS, Graha Bala: zero at deep debilitation, 60 at the opposite point.
+    const uchchaBala = angularDistance(g.longitude, deepDebilLon) / 3;
 
     const vargaRashis = [
-      g.rashiIndex,
-      getD2HoraRashi(g.longitude),
-      getD3DrekkanaRashi(g.longitude),
-      getD7Rashi(g.longitude),
-      getD9Rashi(g.longitude),
-      getD12DwadasamshaRashi(g.longitude),
-      getD30TrimshamshaRashi(g.longitude),
+      g.rashiIndex,                           // 0: D1
+      getD2HoraRashi(g.longitude),            // 1: D2
+      getD3DrekkanaRashi(g.longitude),        // 2: D3
+      getD7Rashi(g.longitude),               // 3: D7
+      getD9Rashi(g.longitude),               // 4: D9
+      getD12DwadasamshaRashi(g.longitude),   // 5: D12
+      getD30TrimshamshaRashi(g.longitude),   // 6: D30
     ];
+    // Saptavargaja Bala: D1,D2,D3,D7,D9,D12,D30 (7 vargas per BPHS Ch. 24)
     let saptavargajaBala = 0;
     for (let vIdx = 0; vIdx < vargaRashis.length; vIdx++) {
       const rashiLon = (vargaRashis[vIdx] - 1) * 30 + 15;
       const dig = vIdx === 0 ? g.dignity : evaluatePlanetDignity(planet, rashiLon, maitriMatrix);
       saptavargajaBala += saptavargajaScore(dig);
     }
+    // Shad Varga Bala: D1,D2,D3,D9,D12,D30 (6 vargas — no D7)
+    const shadVargaIndices = [0, 1, 2, 4, 5, 6];
+    let shadVargaBala = 0;
+    for (const vIdx of shadVargaIndices) {
+      const rashiLon = (vargaRashis[vIdx] - 1) * 30 + 15;
+      const dig = vIdx === 0 ? g.dignity : evaluatePlanetDignity(planet, rashiLon, maitriMatrix);
+      shadVargaBala += saptavargajaScore(dig);
+    }
+    // Vimshopaka Bala: 5 available vargas (D1,D7,D9,D10,D24), weighted 6/1.5/3/1.5/1.5 and normalized to 0..20
+    const d10Rashi = getD10Rashi(g.longitude);
+    const d24Rashi = getD24Rashi(g.longitude);
+    const vimshopakaDefs: Array<{ rashiIdx: number; weight: number; isDig1: boolean }> = [
+      { rashiIdx: vargaRashis[0], weight: 6,   isDig1: true  }, // D1
+      { rashiIdx: vargaRashis[3], weight: 1.5, isDig1: false }, // D7
+      { rashiIdx: vargaRashis[4], weight: 3,   isDig1: false }, // D9
+      { rashiIdx: d10Rashi,       weight: 1.5, isDig1: false }, // D10
+      { rashiIdx: d24Rashi,       weight: 1.5, isDig1: false }, // D24
+    ];
+    const totalWeight = vimshopakaDefs.reduce((sum, d) => sum + d.weight, 0);
+    let rawVimshopaka = 0;
+    for (const def of vimshopakaDefs) {
+      const rashiLon = (def.rashiIdx - 1) * 30 + 15;
+      const dig = def.isDig1 ? g.dignity : evaluatePlanetDignity(planet, rashiLon, maitriMatrix);
+      rawVimshopaka += def.weight * (saptavargajaScore(dig) / 45);
+    }
+    const vimshopakaBala = Math.min(
+      20,
+      Number(((rawVimshopaka / totalWeight) * 20).toFixed(2)),
+    );
 
     const d9Rashi = vargaRashis[4];
     const prefersEven = planet === 'Moon' || planet === 'Venus';
@@ -289,7 +320,10 @@ export function computeShadbala(params: {
         cheshtaBala: Number(cheshtaBala.toFixed(2)),
         naisargikaBala: Number(naisargikaBala.toFixed(2)),
         drikBala: Number(drikBala.toFixed(2)),
+        saptavargajaBala: Number(saptavargajaBala.toFixed(2)),
+        shadVargaBala: Number(shadVargaBala.toFixed(2)),
       },
+      vimshopakaBala,
     };
   }
 
@@ -377,12 +411,17 @@ const ASHTAKAVARGA_RULES: Record<SevenPlanetName, Record<AshtakavargaSource, rea
 
 /**
  * Computes Bhinna Ashtakavarga (BAV) and Sarva Ashtakavarga (SAV) indexed by Rashi 0..11 (Aries..Pisces).
+ * Also applies:
+ *   1. Trikona Sodhana (BPHS Ch. 66) — subtract trine minimum from each trine group per planet BAV.
+ *   2. Ekadhipatya Sodhana (BPHS Ch. 67) — reduce dual-ruler pairs in SAV.
  */
 export function computeAshtakavarga(
   rashiBySource: Record<AshtakavargaSource, number>,
 ): {
   bav: Record<SevenPlanetName, number[]>;
   sav: number[];
+  bavSodhita: Record<SevenPlanetName, number[]>;
+  savSodhita: number[];
 } {
   const bav = {} as Record<SevenPlanetName, number[]>;
   const sav = new Array<number>(12).fill(0);
@@ -403,5 +442,67 @@ export function computeAshtakavarga(
     bav[targetPlanet] = signCounts;
   }
 
-  return { bav, sav };
+  // ── Trikona Sodhana (per-planet BAV reduction) ───────────────────────────
+  const TRINE_GROUPS = [
+    [0, 4, 8],  // Fire: Aries, Leo, Sagittarius
+    [1, 5, 9],  // Earth: Taurus, Virgo, Capricorn
+    [2, 6, 10], // Air: Gemini, Libra, Aquarius
+    [3, 7, 11], // Water: Cancer, Scorpio, Pisces
+  ];
+
+  const bavSodhita = {} as Record<SevenPlanetName, number[]>;
+  for (const planet of SEVEN_PLANETS) {
+    const reduced = [...bav[planet]];
+    for (const trineIndices of TRINE_GROUPS) {
+      const minVal = Math.min(...trineIndices.map((i) => reduced[i]));
+      for (const i of trineIndices) {
+        reduced[i] = Math.max(0, reduced[i] - minVal);
+      }
+    }
+    bavSodhita[planet] = reduced;
+  }
+
+  // ── Ekadhipatya Sodhana (BPHS Ch. 67 per-planet dual-ruler reduction) ──────
+  // Mars: Rashis 1,8 (idx 0,7) | Mercury: 3,6 (2,5) | Jupiter: 9,12 (8,11)
+  // Venus: 2,7 (1,6) | Saturn: 10,11 (9,10)
+  const DUAL_RULERS: Array<[number, number]> = [
+    [0, 7],  // Mars
+    [2, 5],  // Mercury
+    [8, 11], // Jupiter
+    [1, 6],  // Venus
+    [9, 10], // Saturn
+  ];
+  const occupiedSigns = new Set(SEVEN_PLANETS.map((p) => rashiBySource[p] - 1));
+
+  const savSodhita = new Array<number>(12).fill(0);
+  for (const planet of SEVEN_PLANETS) {
+    const row = [...bavSodhita[planet]];
+    for (const [idxA, idxB] of DUAL_RULERS) {
+      const valA = row[idxA];
+      const valB = row[idxB];
+      if (valA === 0 && valB === 0) continue;
+
+      const occA = occupiedSigns.has(idxA);
+      const occB = occupiedSigns.has(idxB);
+      if (occA && occB) {
+        continue;
+      } else if (occA && !occB) {
+        row[idxB] = valB > valA ? valA : 0;
+      } else if (!occA && occB) {
+        row[idxA] = valA > valB ? valB : 0;
+      } else if (valA === valB) {
+        row[idxA] = 0;
+        row[idxB] = 0;
+      } else {
+        const minVal = Math.min(valA, valB);
+        row[idxA] = minVal;
+        row[idxB] = minVal;
+      }
+    }
+    for (let i = 0; i < 12; i++) {
+      savSodhita[i] += row[i];
+    }
+  }
+
+  return { bav, sav, bavSodhita, savSodhita };
 }

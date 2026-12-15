@@ -9,11 +9,15 @@
     "apps/*"
   ],
   "scripts": {
+    "build:shared": "npm run build --workspace=@jyotisham/contracts && npm run build --workspace=@jyotisham/ganita-ts",
+    "predev": "npm run build:shared",
+    "pretest": "npm run build:shared",
+    "pretypecheck": "npm run build:shared",
     "dev:ganita": "npm run dev --workspace=@jyotisham/ganita-ts",
     "dev:api": "npm run dev --workspace=@jyotisham/api",
     "dev:web": "npm run dev --workspace=@jyotisham/web",
     "dev": "concurrently -n GANITA,API,WEB -c cyan,yellow,green \"npm run dev:ganita\" \"npm run dev:api\" \"npm run dev:web\"",
-    "build": "npm run build --workspace=@jyotisham/contracts && npm run build --workspace=@jyotisham/ganita-ts && npm run build --workspace=@jyotisham/api && npm run build --workspace=@jyotisham/web",
+    "build": "npm run build:shared && npm run build --workspace=@jyotisham/api && npm run build --workspace=@jyotisham/web",
     "test": "npm run test --workspace=@jyotisham/ganita-ts && npm run test --workspace=@jyotisham/api",
     "typecheck": "npm run typecheck --workspace=@jyotisham/contracts && npm run typecheck --workspace=@jyotisham/ganita-ts && npm run typecheck --workspace=@jyotisham/api && npm run typecheck --workspace=@jyotisham/web"
   },
