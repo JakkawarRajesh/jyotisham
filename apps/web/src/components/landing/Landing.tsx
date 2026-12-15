@@ -3,11 +3,14 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight, ArrowUp, ArrowUpRight, BookOpen, CalendarDays, ChevronDown, Eye,
-  Globe2, Heart, Menu, Orbit, Pause, Play, ShieldCheck, Sparkles, X,
+  Heart, Menu, Orbit, Pause, Play, ShieldCheck, Sparkles, X,
 } from 'lucide-react';
-import { APP_LANGUAGES, useLanguage } from '../../i18n';
+import { useLanguage } from '../../i18n';
+import { LanguageMenu } from '../LanguageMenu';
 import type { ChartListItem } from '../../lib/api';
-import { NAKSHATRA_STARS, RASHI_TRADITIONS, RashiEmblem, renderRashiPaths } from '../VedicSymbols';
+import { ChartGuide, ClassicalSources } from './ChartGuide';
+import { SkyExplorer } from './SkyExplorer';
+import { RASHI_TRADITIONS, RashiEmblem, renderRashiPaths } from '../VedicSymbols';
 import { copy } from './copy';
 import { guide } from './guide';
 import { dialUrl } from './dial';
@@ -89,35 +92,13 @@ function CelestialWheel() {
   </>;
 }
 
-function RashiGuide() {
-  const { language, tRashi, tPlanet, tNakshatra, tElement } = useLanguage();
-  const t = copy[language];
-  const [index, select] = useState(1);
-  const sign = RASHI_TRADITIONS[index - 1];
-  // Each sign spans nine padas, each nakshatra four.
-  const stars = NAKSHATRA_STARS.slice(Math.floor((index - 1) * 9 / 4), Math.ceil(index * 9 / 4));
-  return <section className={styles.section} id="rashis">
-    <div className={styles.eyebrow}>{t.rashiLabel}</div>
-    <h2>{t.rashiTitle}</h2>
-    <div className={styles.zodiac}>
-      {RASHI_TRADITIONS.map(({ index: id }) =>
-        <button key={id} onClick={() => select(id)} aria-pressed={index === id}>
-          <RashiEmblem rashi={id} size={59} />
-          {tRashi(id).primary}
-        </button>)}
-    </div>
-    <div className={styles.reading} aria-live="polite">
-      <div><span>{tRashi(index).full}</span>{tRashi(index).emblem}</div>
-      <div><span>{t.ruler}</span>{tPlanet(sign.ruler)}</div>
-      <div><span>{t.element}</span>{tElement(sign.tattva).label}</div>
-      <div><span>{t.stars}</span>{stars.map(star => tNakshatra(star.name)).join(' · ')}</div>
-    </div>
-    <div className={styles.source}>
-      {(index - 1) * 30}° – {index * 30}°　·　
-      <a href="https://www.siva.sh/brihat-jataka/1/5" target="_blank" rel="noreferrer">Brihat Jataka 1.5 <ArrowUpRight size={14} /></a>
-    </div>
-  </section>;
-}
+const toolIds = ['kundali', 'milan', 'gochara', 'muhurtha'];
+const guideLabels = {
+  en: { sources: 'Sources', guide: 'Chart guide' },
+  hi: { sources: 'ग्रन्थ', guide: 'कुण्डली परिचय' },
+  te: { sources: 'గ్రంథాలు', guide: 'జాతక పరిచయం' },
+  sa: { sources: 'ग्रन्थाः', guide: 'कुण्डलीपरिचयः' },
+};
 
 interface LandingProps {
   enter: (destination: Destination) => void;
@@ -125,46 +106,65 @@ interface LandingProps {
 }
 
 export function Landing({ enter, savedCharts }: LandingProps) {
-  const { language, setLanguage, t: tr, tRashi } = useLanguage();
+  const { language, t: tr, tRashi } = useLanguage();
   const library = useRef<HTMLDialogElement>(null);
   const t = copy[language];
   const info = guide[language];
   const [open, setOpen] = useState(false);
+  const header = useRef<HTMLElement>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    function dismiss(event: Event) {
+      if (!header.current?.contains(event.target as Node)) setOpen(false);
+    }
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('focusin', dismiss);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('focusin', dismiss);
+    };
+  }, [open]);
   const features = [
     ['KUNDALI', t.chart, Sparkles],
     ['MILAN', t.milan, Heart],
     ['GOCHARA', t.gochara, Orbit],
     ['MUHURTHA', t.muhurtha, CalendarDays],
   ] as const;
+  const [tool, setTool] = useState(0);
+  const labels = guideLabels[language];
+  useEffect(() => {
+    function syncTool() {
+      const selected = toolIds.indexOf(location.hash.slice(1));
+      if (selected >= 0) setTool(selected);
+    }
+    syncTool();
+    window.addEventListener('hashchange', syncTool);
+    return () => window.removeEventListener('hashchange', syncTool);
+  }, []);
+
   return <main className={styles.landing} lang={language}>
     <section className={styles.hero} id="home">
-      <header className={styles.header} onKeyDown={e => { if (e.key === 'Escape') setOpen(false); }}>
+      <header className={styles.header} ref={header} onKeyDown={e => {
+        if (open && e.key === 'Escape') { setOpen(false); menuButton.current?.focus(); }
+      }}>
         <a href="#home" className={styles.logo} onClick={() => setOpen(false)}><Lotus />{t.brand}</a>
         <nav id="landing-menu" aria-label={t.nav} data-open={open} onClick={() => setOpen(false)}>
           <a href="#home" aria-current="page">{t.home}</a>
           <a href="#explore">{t.tools}</a>
           <a href="#rashis">{t.signs}</a>
-          <button onClick={() => enter('MILAN')}>{t.milan}</button>
+          <a href="#chart-guide">{labels.guide}</a>
+          <a href="#sources">{labels.sources}</a>
         </nav>
         <div className={styles.actions}>
-          <label>
-            <Globe2 size={17} />
-            <span>{APP_LANGUAGES.find(item => item.code === language)?.label}</span>
-            <ChevronDown size={14} />
-            <select value={language} aria-label={t.language} onChange={e => {
-              const choice = APP_LANGUAGES.find(item => item.code === e.target.value);
-              if (choice) setLanguage(choice.code);
-            }}>
-              {APP_LANGUAGES.map(item => <option value={item.code} key={item.code}>{item.label}</option>)}
-            </select>
-          </label>
+          <LanguageMenu dark onOpen={() => setOpen(false)} />
           <button className={styles.saved} onClick={() => {
             setOpen(false);
             library.current?.showModal();
           }} aria-label={t.saved} aria-haspopup="dialog">
             <BookOpen size={17} /><span>{t.saved}</span>
           </button>
-          <button className={styles.menu} aria-controls="landing-menu" aria-expanded={open}
+          <button className={styles.menu} ref={menuButton} aria-controls="landing-menu" aria-expanded={open}
             aria-label={open ? t.close : t.open} onClick={() => setOpen(!open)}>
             {open ? <X /> : <Menu />}
           </button>
@@ -186,7 +186,7 @@ export function Landing({ enter, savedCharts }: LandingProps) {
       </dialog>
       <div className={styles.content}>
         <div className={styles.intro}>
-          <div className={styles.eyebrow}>{t.eyebrow}</div>
+          <div className={styles.eyebrow}>{tr('Drik Ganita · Parashara Hora Shastram')}</div>
           <h1>{t.headline}<em>{t.emphasis}</em></h1>
           <p>{t.intro}</p>
           <div className={styles.ctas}>
@@ -205,32 +205,52 @@ export function Landing({ enter, savedCharts }: LandingProps) {
       <div className={styles.eyebrow}>{t.featuresLabel}</div>
       <h2>{t.features}</h2>
       <nav className={styles.features} aria-label={t.featuresLabel}>
-        {features.map(([key, title, Icon]) =>
-          <a key={key} href={`#${key.toLowerCase()}`}><Icon size={18} />{title}</a>)}
+        {features.map(([key, title, Icon], index) =>
+          <a key={key} id={toolIds[index]} href={`#${toolIds[index]}`} aria-current={tool === index ? 'true' : undefined}
+            onClick={event => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              window.history.replaceState(null, '', `#${toolIds[index]}`);
+              setTool(index);
+            }}>
+            <Icon size={19} aria-hidden="true" />{title}
+          </a>)}
       </nav>
-      {features.map(([key, title], index) => {
-        const detail = info.sections[index];
-        return <article className={styles.tool} key={key} id={key.toLowerCase()}>
-          <div className={styles.engraving} aria-hidden="true" />
-          <div>
-            <span className={styles.kicker}>0{index + 1}　/　{detail.label}</span>
-            <h3>{title}</h3>
-            <p>{detail.description}</p>
-            <ul>{detail.points.map(point => <li key={point}>{point}</li>)}</ul>
-            <button className={styles.saved} onClick={() => enter(key)}>{detail.action}<ArrowRight size={17} /></button>
-          </div>
-        </article>;
-      })}
+      <div aria-live="polite">
+        {features.map(([key, title], index) => {
+          const detail = info.sections[index];
+          return <article className={styles.tool} key={key} hidden={tool !== index}>
+            <div className={styles.engraving} aria-hidden="true" />
+            <div>
+              <span className={styles.kicker}>0{index + 1}　/　{detail.label}</span>
+              <h3>{index === 0 ? tr('Janma Kundali & Brihat Hora Shastram') : title}</h3>
+              <p>{detail.description}</p>
+              <ul>{detail.points.map(point => <li key={point}>{point}</li>)}</ul>
+              <div className={styles.toolActions}>
+                <button className={styles.saved} onClick={() => enter(key)}>
+                  {index === 0 ? tr('Calculate Janma Kundali') : detail.action}<ArrowRight size={17} />
+                </button>
+                {index === 0 && <button className={styles.sample} onClick={() => enter('SAMPLE')}>
+                  <Eye size={17} />{tr('Example Kundali View')}
+                </button>}
+              </div>
+            </div>
+          </article>;
+        })}
+      </div>
     </section>
+    <SkyExplorer />
+    <ChartGuide />
+    <ClassicalSources />
     <section className={styles.privacy} id="privacy">
       <ShieldCheck size={42} strokeWidth={1.4} />
       <h2>{info.privacyTitle}</h2>
       <p>{info.privacyBody}</p>
       <p>{info.privacyExtra}</p>
     </section>
-    <RashiGuide />
     <footer className={styles.footer}>
       <a href="#home" className={styles.logo}><Lotus />{t.brand}</a>
+      <button className={styles.saved} onClick={() => enter('KUNDALI')}>{t.start}<ArrowRight size={16} /></button>
       <a href="#home">{t.back}<ArrowUp size={16} /></a>
     </footer>
   </main>;

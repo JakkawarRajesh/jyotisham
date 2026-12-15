@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { chartDisplayName, RASHIS, type ChartSnapshot, type GocharaResult, type PlanetName } from '@jyotisham/contracts';
+import { chartDisplayName, type ChartSnapshot, type GocharaResult, type TransitPlanetResult } from '@jyotisham/contracts';
+import { ChevronDown } from 'lucide-react';
 import { getGochara } from '../lib/api';
 import { localDate } from '../lib/localDate';
 import { useLanguage } from '../i18n';
@@ -76,6 +77,29 @@ export function GocharaView({ snapshot, onRehydrateSnapshot }: GocharaViewProps)
       ? tRashi(result.natalMoonRashi).full
       : '…';
 
+  function transitEffect(p: TransitPlanetResult) {
+    return (
+      <span className={`inline-flex items-center whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium ${qualityBadge(p.gochara.quality)}`}>
+        <span className="sr-only lg:hidden">{tr('Gochara')} </span>
+        {tOverallQuality(p.gochara.quality)}
+      </span>
+    );
+  }
+
+  function natalImpact(p: TransitPlanetResult, compact = false) {
+    if (!p.natalConjunctions.length && !p.natalAspects.length) return '—';
+    return (
+      <>
+        {p.natalConjunctions.length > 0 && (
+          <span className="mr-1.5 inline-block rounded bg-parchment-accent/10 px-1.5 py-0.5 text-parchment-accent">
+            +{p.natalConjunctions.map(c => compact ? tPlanetShort(c) : tPlanet(c)).join(', ')}
+          </span>
+        )}
+        {p.natalAspects.length > 0 && `${tr('Drishti')} ${p.natalAspects.map(h => tHouseShort(h)).join(', ')}`}
+      </>
+    );
+  }
+
   return (
     <section className="rounded-2xl border bg-parchment-card p-4 sm:p-6 animate-craft-enter">
       <div className="flex flex-col gap-3 border-b pb-4 sm:flex-row sm:items-center sm:justify-between">
@@ -130,8 +154,46 @@ export function GocharaView({ snapshot, onRehydrateSnapshot }: GocharaViewProps)
           <p className="mt-3 rounded-lg border bg-parchment-page/70 px-3 py-2 text-xs text-parchment-secondary">
             {tGocharaSummary(result)}
           </p>
-          <div className="mt-4 overflow-x-auto pb-1">
-            <table className="w-full min-w-[780px] border-collapse text-left text-sm [&_td]:pr-4 [&_th]:pr-4 [&_th]:align-bottom [&_tr>:last-child]:pr-0">
+          <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:hidden">
+            {result.planets.map(p => (
+              <li key={p.planet} className="min-w-0">
+                <details className="group rounded-xl border bg-parchment-card open:border-parchment-accent/40">
+                  <summary className="cursor-pointer list-none rounded-xl p-3 [&::-webkit-details-marker]:hidden">
+                    <span className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-semibold text-parchment-ink">
+                        <GrahaEmblem planet={p.planet} size={18} className="text-parchment-accent" />
+                        {tPlanet(p.planet)}
+                      </span>
+                      <span className="ml-auto inline-flex items-center gap-2">
+                        {transitEffect(p)}
+                        <ChevronDown aria-hidden="true" className="h-4 w-4 text-parchment-secondary group-open:rotate-180" />
+                      </span>
+                    </span>
+                    <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-parchment-secondary">
+                      <span className="sr-only">{tr('Transit Rashi')} </span>
+                      <RashiEmblem rashi={p.transitRashiIndex} size={18} />
+                      {tRashi(p.transitRashiIndex).full}
+                      {p.isRetrograde && <span className="text-xs text-parchment-accent">· {tr('Vakri')}</span>}
+                    </span>
+                    <span className="mt-2.5 flex flex-wrap justify-between gap-x-2 gap-y-1 border-t pt-2 text-xs text-parchment-secondary">
+                      <span>{tr('House (Moon)')} <b className="font-medium text-parchment-ink">{tHouseShort(p.transitHouseFromMoon)}</b></span>
+                      <span>{tr('House (Lagna)')} <b className="font-medium text-parchment-ink">{tHouseShort(p.transitHouseFromLagna)}</b></span>
+                    </span>
+                  </summary>
+                  <dl className="space-y-2 rounded-b-xl border-t bg-parchment-page/60 p-3 text-xs text-parchment-secondary [&_dd]:text-right [&_dd]:text-parchment-ink [&_div]:flex [&_div]:justify-between [&_div]:gap-3 [&_dt]:shrink-0">
+                    <div><dt>{tr('Dignity')}</dt><dd>{tDignity(p.dignity)}</dd></div>
+                    <div>
+                      <dt>{tr('Vedha')}</dt>
+                      <dd>{p.gochara.hasVedha ? p.gochara.vedhaObstructor ? tPlanet(p.gochara.vedhaObstructor) : '?' : tr('None')}</dd>
+                    </div>
+                    <div><dt>{tr('Natal Impact')}</dt><dd>{natalImpact(p)}</dd></div>
+                  </dl>
+                </details>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-4 hidden overflow-x-auto pb-1 lg:block">
+            <table className="w-full min-w-[780px] border-collapse text-left text-sm [overflow-wrap:normal] [&_td]:pr-4 [&_th]:pr-4 [&_th]:align-bottom [&_tr>:last-child]:pr-0">
               <thead>
                 <tr className="border-b text-xs text-parchment-muted">
                   <th className="py-2 font-normal">{tr('Graha')}</th>
@@ -148,8 +210,8 @@ export function GocharaView({ snapshot, onRehydrateSnapshot }: GocharaViewProps)
                 {result.planets.map((p) => (
                   <tr key={p.planet} className="hover:bg-parchment-raised/40">
                     <td className="py-2.5">
-                      <span className="inline-flex items-center gap-1.5 font-medium text-parchment-ink">
-                        <GrahaEmblem planet={p.planet as PlanetName} size={14} className="text-parchment-accent" />
+                      <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-medium text-parchment-ink">
+                        <GrahaEmblem planet={p.planet} size={14} className="text-parchment-accent" />
                         <span>{tPlanet(p.planet)}</span>
                         {p.isRetrograde && <span className="font-mono text-[10px] text-parchment-muted">[{chartLabels[language].retrograde}]</span>}
                       </span>
@@ -157,36 +219,20 @@ export function GocharaView({ snapshot, onRehydrateSnapshot }: GocharaViewProps)
                     <td className="py-2.5 text-parchment-secondary">
                       <span className="inline-flex items-center gap-1.5">
                         <RashiEmblem rashi={p.transitRashiIndex} size={14} className="text-parchment-secondary" />
-                        <span>
-                          {tRashi(p.transitRashiIndex).full}
-                          {''}
-                        </span>
+                        <span>{tRashi(p.transitRashiIndex).full}</span>
                       </span>
                     </td>
                     <td className="py-2.5 font-mono text-xs tabular-nums">{tHouseShort(p.transitHouseFromMoon)}</td>
                     <td className="py-2.5 font-mono text-xs tabular-nums text-parchment-muted">{tHouseShort(p.transitHouseFromLagna)}</td>
                     <td className="py-2.5 text-xs text-parchment-ink">{tDignity(p.dignity)}</td>
-                    <td className="py-2.5">
-                      <span className={`inline-flex items-center whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium ${qualityBadge(p.gochara.quality)}`}>
-                        {tOverallQuality(p.gochara.quality)}
-                      </span>
-                    </td>
+                    <td className="py-2.5">{transitEffect(p)}</td>
                     <td className="py-2.5 text-xs text-parchment-secondary">
                       {p.gochara.hasVedha
                         ? `${tr('Vedha')}: ${p.gochara.vedhaObstructor ? tPlanet(p.gochara.vedhaObstructor) : '?'}`
                         : '—'}
                     </td>
                     <td className="py-2.5 font-mono text-[11px] text-parchment-secondary">
-                      {p.natalConjunctions.length > 0 && (
-                        <span className="mr-1.5 inline-block rounded bg-parchment-accent/10 px-1.5 py-0.5 text-parchment-accent">
-                          +{p.natalConjunctions.map((c) => tPlanetShort(c)).join(',')}
-                        </span>
-                      )}
-                      {p.natalAspects.length > 0
-                        ? `${tr('Drishti')} ${p.natalAspects.map((h) => tHouseShort(h)).join(', ')}`
-                        : p.natalConjunctions.length === 0
-                          ? '—'
-                          : ''}
+                      {natalImpact(p, true)}
                     </td>
                   </tr>
                 ))}

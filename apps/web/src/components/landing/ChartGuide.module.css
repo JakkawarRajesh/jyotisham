@@ -1,0 +1,152 @@
+.guide,
+.sources {
+  width: var(--width);
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);
+  column-gap: 8%;
+  padding: clamp(68px, 6vw, 104px) 3%;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.guide { align-items: center; }
+.sources { grid-template-rows: auto 1fr; row-gap: 32px; }
+.intro h2 {
+  font: 500 clamp(44px, 4.4vw, 74px)/1.02 var(--serif);
+  letter-spacing: -.035em;
+  text-wrap: balance;
+}
+.intro h2:not(:lang(en)) { font-size: clamp(31px, 3.25vw, 56px); }
+.intro p,
+.topics p,
+.texts p,
+.note p {
+  color: #ccceda;
+  line-height: 1.68;
+  text-wrap: pretty;
+}
+.intro p {
+  margin-top: 17px;
+  max-width: 36ch;
+  font-size: clamp(16px, 1.2vw, 19px);
+}
+
+/* Keep the figure on parchment, with the fine ring of ticks outside it. */
+.portrait {
+  width: min(78%, 380px);
+  aspect-ratio: 1;
+  position: relative;
+  isolation: isolate;
+  margin: clamp(40px, 4vw, 60px) auto 20px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 53% 43%, #fff9eb 0%, #f5e1bd 58%, #c7924a 85%);
+  box-shadow: 0 0 55px #ffd79412, 0 0 0 6px #070b19, 0 0 0 7px #f7ce8975;
+}
+.portrait::before,
+.portrait::after {
+  content: '';
+  position: absolute;
+  inset: -6%;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.portrait::before {
+  border: 1px solid var(--line);
+  background: repeating-conic-gradient(#f7ce8960 0 .33deg, transparent .33deg 3deg);
+  mask-image: radial-gradient(circle closest-side, transparent 93%, black 93.5%);
+}
+.portrait::after {
+  inset: 2.2%;
+  border: 1px solid #94663280;
+}
+.portrait img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+  mix-blend-mode: multiply;
+}
+
+.topics li { padding-block: clamp(20px, 1.75vw, 30px); }
+.topics li:first-child { padding-top: 0; }
+.topics li:last-child { padding-bottom: 0; }
+.topics li + li { border-top: 1px solid var(--line); }
+.kicker {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--gold);
+  font-size: 14px;
+  font-weight: 600;
+}
+.kicker:lang(en) {
+  font-size: 12px;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+.topics h3,
+.textTitle {
+  font: 600 clamp(25px, 2.1vw, 34px)/1.18 var(--serif);
+  letter-spacing: -.01em;
+  text-wrap: balance;
+}
+.topics h3 { margin-block: 8px 5px; }
+.topics h3:not(:lang(en)),
+.textTitle:not(:lang(en)) {
+  font-size: clamp(19px, 1.55vw, 26px);
+  font-weight: 500;
+  letter-spacing: normal;
+  line-height: 1.45;
+}
+.topics p, .texts p { font-size: clamp(15px, 1.1vw, 17px); }
+
+.texts { grid-area: 1 / 2 / 3 / 3; }
+.texts details { border-bottom: 1px solid var(--line); }
+.texts summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: pointer;
+  gap: 20px;
+  list-style: none;
+  padding-block: 19px;
+}
+.texts summary::-webkit-details-marker { display: none; }
+.texts details:first-child summary { padding-top: 0; }
+.texts summary:hover, .texts svg, .note svg { color: var(--gold); }
+.texts svg, .note svg, .kicker svg { flex-shrink: 0; }
+.texts details[open] svg { transform: rotate(180deg); }
+.author {
+  display: block;
+  margin-top: 4px;
+  color: var(--gold);
+  font-size: 14px;
+}
+.texts p { padding: 0 6% 20px 0; }
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  max-width: 42ch;
+}
+.note svg { margin-top: 2px; }
+.note p { font-size: 14px; color: #bbbfcd; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .texts svg { transition: transform .2s ease; }
+}
+@media (max-width: 1080px) {
+  .guide, .sources { padding-inline: 0; column-gap: 6%; }
+}
+@media (max-width: 800px) {
+  .guide, .sources { grid-template-columns: minmax(0, 1fr); row-gap: 32px; padding-block: 54px; }
+  .intro { text-align: center; }
+  .intro p { margin: 12px auto 0; }
+  .portrait { width: min(57%, 220px); margin: 30px auto 7px; }
+  .topics, .texts, .note { width: min(100%, 580px); margin: auto; }
+  .texts { grid-area: auto; }
+  .texts details:first-child summary { padding-top: 12px; }
+  .note { max-width: none; }
+}

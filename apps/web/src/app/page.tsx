@@ -5,8 +5,14 @@ import {
   CalendarClock,
   Compass,
   Download,
-  HardDrive,
-  History,
+  ArrowLeft,
+  ArrowUp,
+  BookOpen,
+  LoaderCircle,
+  PencilLine,
+  Plus,
+  ShieldCheck,
+  X,
   Orbit,
   SlidersHorizontal,
   Sun,
@@ -53,7 +59,7 @@ import { PhalitaBlueprint } from '../components/PhalitaBlueprint';
 import { StrengthAndYogas } from '../components/StrengthAndYogas';
 import { PlaceField, emptyPlace, hasLocation, selectedPlace, type PlaceDraft } from '../components/PlaceField';
 import { InfoTip } from '../components/InfoTip';
-import { HomeWelcomeView } from '../components/HomeWelcomeView';
+import { SampleChartPanel, workspaceLabels } from '../components/SampleChartPanel';
 import { Landing, Lotus, type Destination } from '../components/landing/Landing';
 import { copy } from '../components/landing/copy';
 import { guide } from '../components/landing/guide';
@@ -62,7 +68,8 @@ import { GrahaEmblem, RashiEmblem, TithiMoonPhase } from '../components/VedicSym
 import { GocharaView } from '../components/GocharaView';
 import { KundaliMilanView } from '../components/KundaliMilanView';
 import { MuhurthaFinder } from '../components/MuhurthaFinder';
-import { APP_LANGUAGES, useLanguage } from '../i18n';
+import { useLanguage } from '../i18n';
+import { LanguageMenu } from '../components/LanguageMenu';
 import { chartLabels } from '../components/chartLabels';
 import { readingHelp } from '../components/readingHelp';
 
@@ -162,7 +169,6 @@ function resolveJanmaRashi(snap: ChartSnapshot): {
 export default function HoraWorkspacePage() {
   const {
     language,
-    setLanguage,
     t: tr,
     tPlanet,
     tRashi,
@@ -183,8 +189,7 @@ export default function HoraWorkspacePage() {
   const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>('KUNDALI');
   const [inWorkspace, setInWorkspace] = useState(false);
   const [showForm, setShowForm] = useState(true);
-  const resultsRef = useRef<HTMLElement>(null);
-  const formRef = useRef<HTMLFormElement>(null);
+  const libraryRef = useRef<HTMLDialogElement>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
 
   // Birth input state (empty by default with clear placeholders)
@@ -235,7 +240,10 @@ export default function HoraWorkspacePage() {
 
   useEffect(() => {
     if (inWorkspace) fetchHealth().then(setHealth).catch(() => setHealth(null));
-    else if (window.location.hash === '#privacy') document.getElementById('privacy')?.scrollIntoView();
+    else if (window.location.hash) {
+      const target = document.getElementById(window.location.hash.slice(1));
+      target?.scrollIntoView({ behavior: 'instant' });
+    }
   }, [inWorkspace]);
 
   function enter(destination: Destination) {
@@ -256,8 +264,6 @@ export default function HoraWorkspacePage() {
       window.scrollTo(0, 0);
       if (destination === 'KUNDALI') {
         nameInputRef.current?.focus({ preventScroll: true });
-      } else {
-        resultsRef.current?.scrollIntoView({ block: 'start' });
       }
     });
   }
@@ -265,14 +271,16 @@ export default function HoraWorkspacePage() {
   useEffect(() => {
     if (snapshot && inWorkspace) {
       setShowForm(false);
-      resultsRef.current?.scrollTo(0, 0);
-      resultsRef.current?.scrollIntoView({ block: 'start' });
+      window.scrollTo(0, 0);
     }
   }, [snapshot?.id]);
 
   useEffect(() => {
-    if (errorMsg) setShowForm(true);
-  }, [errorMsg]);
+    if (errorMsg && !snapshot) {
+      setWorkspaceMode('KUNDALI');
+      setShowForm(true);
+    }
+  }, [errorMsg, snapshot]);
 
   useEffect(() => {
     nameInputRef.current?.setCustomValidity(fullName.trim() ? '' : tr('Enter a name.'));
@@ -356,14 +364,21 @@ export default function HoraWorkspacePage() {
     });
   }
 
-  function handleCalculateCurrent() {
-    if (!showForm && !window.matchMedia('(min-width:1024px)').matches) {
-      setShowForm(true);
-      requestAnimationFrame(() => nameInputRef.current?.focus());
-      return;
-    }
-    // Both calculation buttons must run the same field and time-zone validation.
-    formRef.current?.requestSubmit();
+  function openForm() {
+    setWorkspaceMode('KUNDALI');
+    setShowForm(true);
+    setErrorMsg(null);
+    window.scrollTo(0, 0);
+    requestAnimationFrame(() => nameInputRef.current?.focus({ preventScroll: true }));
+  }
+
+  function newChart() {
+    libraryRef.current?.close();
+    setSnapshot(null);
+    setChartTab('D1');
+    setInspectorTarget(null);
+    handleClearForm();
+    openForm();
   }
 
   function handleClearForm() {
@@ -489,6 +504,9 @@ export default function HoraWorkspacePage() {
   if (!inWorkspace) return <Landing enter={enter} savedCharts={savedCharts} />;
 
   const chartName = snapshot ? chartDisplayName(snapshot.birthInput, language) : undefined;
+  const ui = copy[language];
+  const words = workspaceLabels[language];
+  const editing = workspaceMode === 'KUNDALI' && (showForm || (!snapshot && !calculating));
   const labels = chartLabels[language];
   const birthSound = snapshot ? localizeSyllable(snapshot.panchanga.birthPadaSyllable, language) : '';
   const selectedPlanetName =
@@ -501,349 +519,353 @@ export default function HoraWorkspacePage() {
     : [];
 
   return (
-    <div className="workspace min-h-screen overflow-x-clip bg-parchment-page text-parchment-ink lg:flex lg:h-screen lg:flex-col lg:overflow-hidden">
-      {/* Top Navigation Bar */}
-      <header className="workspace-header sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-2 px-4 sm:px-6">
-        <button
-          type="button"
-          onClick={() => {
-            window.location.hash = 'home';
-            setInWorkspace(false);
-            window.scrollTo(0, 0);
-          }}
-          className="flex min-w-0 items-center gap-2 text-left sm:gap-3"
-          title={tr('Return to overview')}
-        >
-          <span className="w-8 shrink-0 text-[#a65318] sm:w-9"><Lotus /></span>
-          <span className="workspace-brand truncate">
-            {copy[language].brand}
-          </span>
-          <span className="ml-2 hidden border-l border-[#e3d5c3] pl-5 text-sm text-[#705b4b] lg:inline">
-            {tr('Brihat Hora · Janma Panchanga')}
-          </span>
-        </button>
-
-        <div className="flex shrink-0 items-center gap-2.5 whitespace-nowrap text-[11px] sm:gap-4 sm:text-xs">
-          <div className="flex items-center gap-2 text-[#645344]">
-            <span className={`h-2 w-2 rounded-full ${health?.ganita.status === 'online' ? 'bg-emerald-600' : 'bg-amber-600'}`} />
-            <span className="max-[360px]:sr-only">
-              <span className="hidden sm:inline">{tr('Ganita:')} </span>
-              {health?.ganita.status === 'online' ? tr('Online') : tr('Offline')}
-            </span>
-          </div>
-          <a href="#privacy" className="hidden items-center gap-2 hover:underline sm:flex" title={guide[language].privacyLink}>
-            <HardDrive className="h-4 w-4 shrink-0" strokeWidth={1.5} />
-            <span>
-              {tr('Browser Storage')}
-            </span>
+    <div className="workspace min-h-screen bg-parchment-page text-parchment-ink" lang={language}>
+      <header className="workspace-header">
+        <div className="workspace-header-inner">
+          <a href="#home" className="workspace-logo" aria-label={tr('Return to overview')} title={tr('Return to overview')}>
+            <Lotus /><span className="workspace-brand">{ui.brand}</span>
           </a>
-          <label className="sr-only" htmlFor="ui-language">{tr('Language')}</label>
-          <select
-            id="ui-language"
-            aria-label={tr('Language')}
-            value={language}
-            onChange={(event) => {
-              const selected = APP_LANGUAGES.find((item) => item.code === event.target.value);
-              if (selected) setLanguage(selected.code);
-            }}
-            className="h-9 max-w-[82px] rounded-lg border px-1.5 text-xs sm:max-w-none sm:px-2 sm:text-sm"
-          >
-            {APP_LANGUAGES.map((item) => (
-              <option key={item.code} value={item.code}>{item.label}</option>
-            ))}
-          </select>
+
+          <nav className="workspace-tabs" aria-label={tr('Jyotisha Workspace Modules')}>
+            {([
+              ['KUNDALI', tr('Janma Kundali'), words.chart, Compass],
+              ['GOCHARA', words.transits, words.transits, Orbit],
+              ['MILAN', ui.milan, words.milan, Users],
+              ['MUHURTHA', ui.muhurtha, ui.muhurtha, CalendarClock],
+            ] as const).map(([mode, title, short, Icon]) =>
+              <button key={mode} type="button" aria-pressed={workspaceMode === mode}
+                disabled={calculating} onClick={() => {
+                  setWorkspaceMode(mode);
+                  setErrorMsg(null);
+                  window.scrollTo(0, 0);
+                }}>
+                <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
+                <span className="hidden sm:inline">{title}</span>
+                <span className="sm:hidden">{short}</span>
+              </button>)}
+          </nav>
+
+          <div className="workspace-actions">
+            <button type="button" aria-haspopup="dialog" disabled={calculating}
+              onClick={() => libraryRef.current?.showModal()} title={ui.saved} aria-label={ui.saved}>
+              <BookOpen size={17} aria-hidden="true" />
+              <span className="hidden sm:inline">{ui.saved}</span>
+              {savedCharts.length > 0 && <span className="library-count">{savedCharts.length}</span>}
+            </button>
+            <LanguageMenu />
+          </div>
         </div>
       </header>
 
-      <div className="mx-auto flex w-full max-w-[1520px] flex-col lg:min-h-0 lg:flex-1 lg:flex-row lg:overflow-hidden">
-        {/* Left Sidebar */}
-        <button className="flex items-center justify-between gap-2 border-b bg-parchment-card px-5 py-3 text-sm font-medium lg:hidden"
-          aria-expanded={showForm} aria-controls="birth-panel" onClick={() => setShowForm(!showForm)}>
-          <span>{tr('Janma Vivara (Birth Details)')}</span>
-          <span aria-hidden="true" className="text-xl text-parchment-accent">{showForm ? '−' : '+'}</span>
-        </button>
-        <aside id="birth-panel" className={`${showForm ? '' : 'hidden lg:block'} w-full min-w-0 shrink-0 border-b bg-parchment-card p-4 sm:p-5 lg:h-full lg:w-[22rem] lg:overflow-y-auto lg:overscroll-contain lg:border-b-0 lg:border-r xl:w-96`}>
-          <form ref={formRef} onSubmit={handleCalculate}>
-            <fieldset disabled={calculating} className="min-w-0 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="hidden font-serif text-xl font-medium text-parchment-ink lg:block">{tr('Janma Vivara (Birth Details)')}</h2>
-                {hasDetails ? (
-                  <button type="button" onClick={handleClearForm}
-                    className="ml-auto rounded text-xs font-medium text-parchment-accent hover:underline">
-                    {tr('Clear')}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setNewbornExample(true);
-                      setFullName(null);
-                      setJanmaNama('');
-                      setBirthDate('2025-11-12');
-                      setBirthTime('04:18:00');
-                      setChosenOffset(undefined);
-                      setBirthPlace({ placeName: 'Bengaluru, Karnataka, India', latitude: '12.971600',
-                        longitude: '77.594600', ianaTimezone: 'Asia/Kolkata' });
-                      setErrorMsg(null);
-                    }}
-                    className="ml-auto rounded text-xs font-medium text-parchment-accent hover:underline"
-                  >
-                    {tr('Example for a newborn')}
-                  </button>
-                )}
-              </div>
-
-              <div className="space-y-3">
-                <div>
-                  <label htmlFor="birth-full-name" className="mb-1 flex items-center gap-1.5 text-[13px] font-medium text-parchment-secondary">
-                    <span>{tr('Full Name (Vyavaharika Nama)')}</span>
-                    <InfoTip
-                      title={tr('Vyavaharika Nama (Calling Name)')}
-                      description={tr("Everyday calling or official name used on school records, Aadhaar, and passports — kept distinct from traditional temple Janma Nama.")}
-                    />
-                  </label>
-                  <input
-                    id="birth-full-name"
-                    ref={nameInputRef}
-                    type="text"
-                    required
-                    maxLength={100}
-                    value={fullName}
-                    autoComplete="name"
-                    onChange={(e) => { setFullName(e.target.value); setErrorMsg(null); }}
-                    placeholder={tr('e.g. Priya Sharma')}
-                    className="h-10 w-full rounded-lg border bg-parchment-page px-3 text-sm text-parchment-ink placeholder:text-parchment-muted focus:border-parchment-accent focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="birth-janma-nama" className="mb-1 flex items-center justify-between gap-1.5 text-[13px] font-medium text-parchment-secondary">
-                    <span className="flex items-center gap-1.5">
-                      <span>{tr('Janma Nama (Rashi Name)')}</span>
-                      <InfoTip
-                        title={tr('Janma Nama / Rashi Nama')}
-                        description={tr("Traditional birth name starting with the Moon's Nakshatra Pada Akshara, used during temple Sankalpam, pujas, and Janma Patrika records.")}
-                      />
-                    </span>
-                    <span className="text-xs font-normal text-parchment-muted">{tr('Optional')}</span>
-                  </label>
-                  <input
-                    id="birth-janma-nama"
-                    type="text"
-                    maxLength={100}
-                    value={janmaNama}
-                    onChange={(e) => { editDetails(); setJanmaNama(e.target.value); }}
-                    placeholder={tr('e.g. Janaki')}
-                    className="h-10 w-full rounded-lg border bg-parchment-page px-3 text-sm text-parchment-ink placeholder:text-parchment-muted focus:border-parchment-accent focus:outline-none"
-                  />
-                </div>
-
-                <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-3">
-                  <div className="flex min-w-0 flex-col justify-end">
-                    <label htmlFor="birth-date" className="mb-1 block text-[13px] font-medium text-parchment-secondary">
-                      {tr('Birth Date')}
-                    </label>
-                    <input
-                      id="birth-date"
-                      type="date"
-                      required
-                      autoComplete="bday"
-                      max="9999-12-31"
-                      value={birthDate}
-                      onChange={(e) => { editDetails(); setChosenOffset(undefined); setBirthDate(e.target.value); }}
-                      className="h-10 w-full min-w-0 rounded-lg border bg-parchment-page px-2 text-sm text-parchment-ink tabular-nums focus:border-parchment-accent focus:outline-none"
-                    />
+      <main className="workspace-main">
+        {health && health.ganita.status !== 'online' && (
+          <p role="status" className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+            {tr('Ganita:')} {tr('Offline')}
+          </p>
+        )}
+        {errorMsg && !editing && <p role="alert" className="mb-4 text-sm text-red-800">{errorMsg}</p>}
+        <div className="birth-entry" hidden={!editing}>
+          <aside id="birth-panel" className="min-w-0 bg-parchment-card">
+            <form onSubmit={handleCalculate}>
+              <fieldset disabled={calculating} className="min-w-0 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="birth-heading w-full">
+                    <div className="flex flex-wrap items-center justify-between gap-x-3">
+                      <h1 className="font-serif">{tr('Janma Vivara (Birth Details)')}</h1>
+                      <div className="birth-options">
+                        {hasDetails ? (
+                          <button type="button" onClick={handleClearForm}
+                            className="rounded text-xs font-medium text-parchment-accent hover:underline">
+                            {tr('Clear')}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNewbornExample(true);
+                              setFullName(null);
+                              setJanmaNama('');
+                              setBirthDate('2025-11-12');
+                              setBirthTime('04:18:00');
+                              setChosenOffset(undefined);
+                              setBirthPlace({ placeName: 'Bengaluru, Karnataka, India', latitude: '12.971600',
+                                longitude: '77.594600', ianaTimezone: 'Asia/Kolkata' });
+                              setErrorMsg(null);
+                            }}
+                            className="rounded text-xs font-medium text-parchment-accent hover:underline"
+                          >
+                            {tr('Example for a newborn')}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <p>{words.intro}</p>
                   </div>
-                  <div className="flex min-w-0 flex-col justify-end">
-                    <label htmlFor="birth-time" className="mb-1 block text-[13px] font-medium text-parchment-secondary">
-                      {tr('Birth time')}
-                    </label>
-                    <input
-                      id="birth-time"
-                      ref={birthTimeRef}
-                      onInvalid={event => {
-                        if (!skippedTime) return;
-                        event.preventDefault();
-                        const field = event.currentTarget;
-                        if (field.form?.querySelector('input:invalid') === field) field.focus();
-                      }}
-                      aria-describedby="birth-offset"
-                      aria-invalid={skippedTime}
-                      type="time"
-                      step="1"
-                      required
-                      value={birthTime}
-                      onChange={(e) => { editDetails(); setChosenOffset(undefined); setBirthTime(e.target.value); }}
-                      className="h-10 w-full min-w-0 rounded-lg border bg-parchment-page px-2 text-sm text-parchment-ink tabular-nums focus:border-parchment-accent focus:outline-none"
-                    />
-                  </div>
-                </div>
-
-                <div id="birth-offset" aria-live="polite" className="text-xs text-parchment-muted">
-                  {skippedTime ? (
-                    <p role="alert" className="text-[#a22e21]">{skippedMessage}</p>
-                  ) : offsets.length > 1 ? (
-                    <fieldset className="min-w-0 rounded-lg border border-[#e6c294] bg-[#fff8ea] px-3 py-2 text-parchment-ink">
-                      <legend className="px-1 font-semibold">{tr('This time occurred twice when the clocks changed. Which one was it?')}</legend>
-                      {offsets.map((offset, i) => (
-                        <label key={offset} className="flex min-h-10 cursor-pointer items-center gap-2">
-                          <input type="radio" name="birth-offset-choice" value={offset} required
-                            checked={chosenOffset === offset} onChange={() => setChosenOffset(offset)}
-                            className="h-4 w-4 shrink-0 accent-parchment-accent" />
-                          <span>{tr(i ? 'Second occurrence' : 'First occurrence')} · {utcLabel(offset)}</span>
-                        </label>
-                      ))}
-                    </fieldset>
-                  ) : (
-                    <p>{tr('Use the local time at birth.')}{offsets.length === 1 && ' ' + utcLabel(offsets[0])}</p>
+                  {snapshot && (
+                    <button type="button" className="back-to-chart" onClick={() => { setShowForm(false); window.scrollTo(0,0); }}>
+                      <ArrowLeft size={16} />{words.back}
+                    </button>
                   )}
                 </div>
-                <PlaceField id="birth" value={birthPlace} onChange={place => {
-                  editDetails();
-                  if (place.ianaTimezone !== birthPlace.ianaTimezone) setChosenOffset(undefined);
-                  setBirthPlace(place);
-                }} />
-              </div>
 
-              {/* Ganita Niyama */}
-              <details className="group border-y open:pb-4">
-                <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 py-2.5 text-[13px] font-medium text-parchment-ink hover:text-parchment-accent focus-visible:outline-parchment-accent [&::-webkit-details-marker]:hidden">
-                  <SlidersHorizontal className="h-4 w-4 shrink-0 text-parchment-accent" strokeWidth={1.5} />
-                  <span>{tr('Ganita Niyama (Jyotisha Setup)')}</span>
-                  <InfoTip
-                    title={tr("Ganita Niyama")}
-                    align="right"
-                    description={tr("Astronomical calculation standards persisted with every chart so planetary degrees and Dashas remain 100% reproducible.")}
-                  />
-                  <svg aria-hidden="true" viewBox="0 0 16 16" className="ml-auto h-4 w-4 shrink-0 text-parchment-muted group-open:rotate-180">
-                    <path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" />
-                  </svg>
-                </summary>
-
-                <div className="mt-1 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1">
-                  <div className="min-w-0">
-                    <label htmlFor="birth-ayanamsa" className="mb-1 flex items-center gap-1.5 text-[13px] font-medium text-parchment-secondary">
-                      <span>{tr('Ayanamsha')}</span>
-                      <InfoTip
-                        title={tr("Ayanamsha (Precession Offset)")}
-                        description={tr("The angular shift between Western tropical and Vedic Nirayana (sidereal) zodiacs. Chitra Paksha (Lahiri) is the official Indian standard.")}
+                <div className="birth-inputs">
+                  <div className="birth-names">
+                    <div>
+                      <label htmlFor="birth-full-name" className="mb-1 flex items-center gap-1.5 text-[13px] font-medium text-parchment-secondary">
+                        <span>{tr('Full Name (Vyavaharika Nama)')}</span>
+                        <InfoTip
+                          title={tr('Vyavaharika Nama (Calling Name)')}
+                          description={tr("Everyday calling or official name used on school records, Aadhaar, and passports — kept distinct from traditional temple Janma Nama.")}
+                        />
+                      </label>
+                      <input
+                        id="birth-full-name"
+                        ref={nameInputRef}
+                        type="text"
+                        required
+                        maxLength={100}
+                        value={fullName}
+                        autoComplete="name"
+                        onChange={(e) => { setFullName(e.target.value); setErrorMsg(null); }}
+                        placeholder={tr('e.g. Priya Sharma')}
+                        className="h-10 w-full rounded-lg border bg-parchment-page px-3 text-sm text-parchment-ink placeholder:text-parchment-muted focus:border-parchment-accent focus:outline-none"
                       />
-                    </label>
-                    <select
-                      id="birth-ayanamsa"
-                      value={ayanamsa}
-                      onChange={(e) => setAyanamsa(e.target.value as AyanamsaMode)}
-                      className="h-10 w-full min-w-0 rounded-lg border bg-parchment-page px-2.5 text-sm text-parchment-ink focus:border-parchment-accent focus:outline-none"
-                    >
-                      <option value="LAHIRI">{tr('Lahiri (Chitra)')}</option>
-                      <option value="RAMAN">{tr('B.V. Raman')}</option>
-                      <option value="KP">{tr('KP Siddhanta')}</option>
-                      <option value="TRUE_CHITRA">{tr('True Chitra')}</option>
-                    </select>
+                    </div>
+
+                    <div>
+                      <label htmlFor="birth-janma-nama" className="mb-1 flex items-center justify-between gap-1.5 text-[13px] font-medium text-parchment-secondary">
+                        <span className="flex items-center gap-1.5">
+                          <span>{tr('Janma Nama (Rashi Name)')}</span>
+                          <InfoTip
+                            title={tr('Janma Nama / Rashi Nama')}
+                            description={tr("Traditional birth name starting with the Moon's Nakshatra Pada Akshara, used during temple Sankalpam, pujas, and Janma Patrika records.")}
+                          />
+                        </span>
+                        <span className="text-xs font-normal text-parchment-muted">{tr('Optional')}</span>
+                      </label>
+                      <input
+                        id="birth-janma-nama"
+                        type="text"
+                        maxLength={100}
+                        value={janmaNama}
+                        onChange={(e) => { editDetails(); setJanmaNama(e.target.value); }}
+                        placeholder={tr('e.g. Janaki')}
+                        className="h-10 w-full rounded-lg border bg-parchment-page px-3 text-sm text-parchment-ink placeholder:text-parchment-muted focus:border-parchment-accent focus:outline-none"
+                      />
+                    </div>
+
+                  </div>
+                  <div className="birth-datetime grid grid-cols-2 gap-3">
+                    <div className="flex min-w-0 flex-col justify-end">
+                      <label htmlFor="birth-date" className="mb-1 block text-[13px] font-medium text-parchment-secondary">
+                        {tr('Birth Date')}
+                      </label>
+                      <input
+                        id="birth-date"
+                        type="date"
+                        required
+                        autoComplete="bday"
+                        max="9999-12-31"
+                        value={birthDate}
+                        onChange={(e) => { editDetails(); setChosenOffset(undefined); setBirthDate(e.target.value); }}
+                        className="h-10 w-full min-w-0 rounded-lg border bg-parchment-page px-2 text-sm text-parchment-ink tabular-nums focus:border-parchment-accent focus:outline-none"
+                      />
+                    </div>
+                    <div className="flex min-w-0 flex-col justify-end">
+                      <label htmlFor="birth-time" className="mb-1 block text-[13px] font-medium text-parchment-secondary">
+                        {tr('Birth time')}
+                      </label>
+                      <input
+                        id="birth-time"
+                        ref={birthTimeRef}
+                        onInvalid={event => {
+                          if (!skippedTime) return;
+                          event.preventDefault();
+                          const field = event.currentTarget;
+                          if (field.form?.querySelector('input:invalid') === field) field.focus();
+                        }}
+                        aria-describedby="birth-offset"
+                        aria-invalid={skippedTime}
+                        type="time"
+                        step="1"
+                        required
+                        value={birthTime}
+                        onChange={(e) => { editDetails(); setChosenOffset(undefined); setBirthTime(e.target.value); }}
+                        className="h-10 w-full min-w-0 rounded-lg border bg-parchment-page px-2 text-sm text-parchment-ink tabular-nums focus:border-parchment-accent focus:outline-none"
+                      />
+                    </div>
                   </div>
 
-                  <div className="min-w-0">
-                    <label htmlFor="birth-node-type" className="mb-1 flex items-center gap-1.5 text-[13px] font-medium text-parchment-secondary">
-                      <span>{tr('Rahu–Ketu')}</span>
-                      <InfoTip
-                        title={tr("Rahu–Ketu Node Model")}
-                        align="right"
-                        description={tr("Sphuta (True Node) tracks the Moon's exact instantaneous orbital node; Madhyama (Mean Node) uses its smoothed average motion.")}
-                      />
-                    </label>
-                    <select
-                      id="birth-node-type"
-                      value={nodeType}
-                      onChange={(e) => setNodeType(e.target.value as NodeMode)}
-                      className="h-10 w-full min-w-0 rounded-lg border bg-parchment-page px-2.5 text-sm text-parchment-ink focus:border-parchment-accent focus:outline-none"
-                    >
-                      <option value="TRUE">{tr('Sphuta (True)')}</option>
-                      <option value="MEAN">{tr('Madhyama')}</option>
-                    </select>
+                  <div id="birth-offset" aria-live="polite" className="text-xs text-parchment-muted">
+                    {skippedTime ? (
+                      <p role="alert" className="text-[#a22e21]">{skippedMessage}</p>
+                    ) : offsets.length > 1 ? (
+                      <fieldset className="min-w-0 rounded-lg border border-[#e6c294] bg-[#fff8ea] px-3 py-2 text-parchment-ink">
+                        <legend className="px-1 font-semibold">{tr('This time occurred twice when the clocks changed. Which one was it?')}</legend>
+                        {offsets.map((offset, i) => (
+                          <label key={offset} className="flex min-h-10 cursor-pointer items-center gap-2">
+                            <input type="radio" name="birth-offset-choice" value={offset} required
+                              checked={chosenOffset === offset} onChange={() => setChosenOffset(offset)}
+                              className="h-4 w-4 shrink-0 accent-parchment-accent" />
+                            <span>{tr(i ? 'Second occurrence' : 'First occurrence')} · {utcLabel(offset)}</span>
+                          </label>
+                        ))}
+                      </fieldset>
+                    ) : (
+                      <p>{tr('Use the local time at birth.')}{offsets.length === 1 && ' ' + utcLabel(offsets[0])}</p>
+                    )}
                   </div>
-
-                  <div className="min-w-0">
-                    <label htmlFor="birth-house-system" className="mb-1 flex items-center gap-1.5 text-[13px] font-medium text-parchment-secondary">
-                      <span>{tr('Bhava Paddhati')}</span>
-                      <InfoTip
-                        title={tr("Bhava Paddhati (House Division)")}
-                        description={tr("Rashi Samana (Whole Sign) sets each zodiac sign as one Bhava from Lagna. Sripati Paddhati trisects quadrants for Bhava Chalita cusps.")}
-                      />
-                    </label>
-                    <select
-                      id="birth-house-system"
-                      value={houseSystem}
-                      onChange={(e) => setHouseSystem(e.target.value as HouseSystemMode)}
-                      className="h-10 w-full min-w-0 rounded-lg border bg-parchment-page px-2.5 text-sm text-parchment-ink focus:border-parchment-accent focus:outline-none"
-                    >
-                      <option value="WHOLE_SIGN">{tr('Rashi Samana')}</option>
-                      <option value="SRIPATI">{tr('Sripati')}</option>
-                      <option value="EQUAL">{tr('Bhava Samana')}</option>
-                    </select>
-                  </div>
-
-                  <div className="min-w-0">
-                    <label htmlFor="birth-dasha-year" className="mb-1 flex items-center gap-1.5 text-[13px] font-medium text-parchment-secondary">
-                      <span>{tr('Dasha Varsha')}</span>
-                      <InfoTip
-                        title={tr("Dasha Year Length")}
-                        align="right"
-                        description={tr("Saura Varsha uses the 365.2425-day Gregorian solar year (default); Savana Varsha uses a classical 360-day year.")}
-                      />
-                    </label>
-                    <select
-                      id="birth-dasha-year"
-                      value={String(dashaYearDays)}
-                      onChange={(e) =>
-                        setDashaYearDays(Number(e.target.value) === 360 ? 360 : 365.2425)
-                      }
-                      className="h-10 w-full min-w-0 rounded-lg border bg-parchment-page px-2.5 text-sm text-parchment-ink tabular-nums focus:border-parchment-accent focus:outline-none"
-                    >
-                      <option value="365.2425">{tr('Saura 365.24d')}</option>
-                      <option value="360">{tr('Savana 360d')}</option>
-                    </select>
-                  </div>
+                  <PlaceField id="birth" value={birthPlace} onChange={place => {
+                    editDetails();
+                    if (place.ianaTimezone !== birthPlace.ianaTimezone) setChosenOffset(undefined);
+                    setBirthPlace(place);
+                  }} />
                 </div>
 
-                <label className="mt-3 flex cursor-pointer items-center justify-between gap-2 rounded-lg border bg-parchment-page px-3 py-2.5 text-[13px] text-parchment-secondary">
-                  <span className="flex items-center gap-1.5">
-                    <span>{tr('Rahu–Ketu 5th & 9th Drishti')}</span>
+                <details className="group border-y open:pb-4">
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 py-2.5 text-[13px] font-medium text-parchment-ink hover:text-parchment-accent focus-visible:outline-parchment-accent [&::-webkit-details-marker]:hidden">
+                    <SlidersHorizontal className="h-4 w-4 shrink-0 text-parchment-accent" strokeWidth={1.5} />
+                    <span>{tr('Ganita Niyama (Jyotisha Setup)')}</span>
                     <InfoTip
-                      title={tr("Chaya Graha Special Aspects")}
-                      description={tr("Per BPHS convention, toggles whether Rahu and Ketu cast full 5th and 9th house Parashara aspects in addition to the 7th.")}
+                      title={tr("Ganita Niyama")}
+                      align="right"
+                      description={tr("Astronomical calculation standards persisted with every chart so planetary degrees and Dashas remain 100% reproducible.")}
                     />
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={includeRahuKetuAspects}
-                    onChange={(e) => setIncludeRahuKetuAspects(e.target.checked)}
-                    className="h-4 w-4 shrink-0 accent-parchment-accent"
-                  />
-                </label>
-              </details>
+                    <svg aria-hidden="true" viewBox="0 0 16 16" className="ml-auto h-4 w-4 shrink-0 text-parchment-muted group-open:rotate-180">
+                      <path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" />
+                    </svg>
+                  </summary>
 
-              {errorMsg && (
-                <div role="alert" className="rounded-lg border border-[#b91c1c]/25 bg-[#b91c1c]/5 p-3 text-xs text-[#b91c1c]">
-                  {errorMsg}
-                </div>
-              )}
+                  <div className="mt-1 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1">
+                    <div className="min-w-0">
+                      <label htmlFor="birth-ayanamsa" className="mb-1 flex items-center gap-1.5 text-[13px] font-medium text-parchment-secondary">
+                        <span>{tr('Ayanamsha')}</span>
+                        <InfoTip
+                          title={tr("Ayanamsha (Precession Offset)")}
+                          description={tr("The angular shift between Western tropical and Vedic Nirayana (sidereal) zodiacs. Chitra Paksha (Lahiri) is the official Indian standard.")}
+                        />
+                      </label>
+                      <select
+                        id="birth-ayanamsa"
+                        value={ayanamsa}
+                        onChange={(e) => setAyanamsa(e.target.value as AyanamsaMode)}
+                        className="h-10 w-full min-w-0 rounded-lg border bg-parchment-page px-2.5 text-sm text-parchment-ink focus:border-parchment-accent focus:outline-none"
+                      >
+                        <option value="LAHIRI">{tr('Lahiri (Chitra)')}</option>
+                        <option value="RAMAN">{tr('B.V. Raman')}</option>
+                        <option value="KP">{tr('KP Siddhanta')}</option>
+                        <option value="TRUE_CHITRA">{tr('True Chitra')}</option>
+                      </select>
+                    </div>
 
-              <button
-                type="submit"
-                disabled={calculating}
-                className="min-h-11 w-full rounded-lg bg-parchment-accent px-4 py-2.5 text-sm font-medium text-[#fdfbf7] transition-colors ease-craft hover:bg-parchment-accentHover disabled:opacity-50"
-              >
-                {calculating ? tr('Computing Kundali') : tr('Calculate Janma Kundali')}
-              </button>
-            </fieldset>
-          </form>
+                    <div className="min-w-0">
+                      <label htmlFor="birth-node-type" className="mb-1 flex items-center gap-1.5 text-[13px] font-medium text-parchment-secondary">
+                        <span>{tr('Rahu–Ketu')}</span>
+                        <InfoTip
+                          title={tr("Rahu–Ketu Node Model")}
+                          align="right"
+                          description={tr("Sphuta (True Node) tracks the Moon's exact instantaneous orbital node; Madhyama (Mean Node) uses its smoothed average motion.")}
+                        />
+                      </label>
+                      <select
+                        id="birth-node-type"
+                        value={nodeType}
+                        onChange={(e) => setNodeType(e.target.value as NodeMode)}
+                        className="h-10 w-full min-w-0 rounded-lg border bg-parchment-page px-2.5 text-sm text-parchment-ink focus:border-parchment-accent focus:outline-none"
+                      >
+                        <option value="TRUE">{tr('Sphuta (True)')}</option>
+                        <option value="MEAN">{tr('Madhyama')}</option>
+                      </select>
+                    </div>
 
-          {/* Saved Charts */}
-          <div className="mt-6 border-t pt-4">
-            <div className="mb-2 flex items-center gap-2 text-xs font-medium text-parchment-secondary">
-              <History className="h-4 w-4 text-parchment-muted" strokeWidth={1.5} />
-              <span>{tr('Saved Kundalis')}</span>
-            </div>
+                    <div className="min-w-0">
+                      <label htmlFor="birth-house-system" className="mb-1 flex items-center gap-1.5 text-[13px] font-medium text-parchment-secondary">
+                        <span>{tr('Bhava Paddhati')}</span>
+                        <InfoTip
+                          title={tr("Bhava Paddhati (House Division)")}
+                          description={tr("Rashi Samana (Whole Sign) sets each zodiac sign as one Bhava from Lagna. Sripati Paddhati trisects quadrants for Bhava Chalita cusps.")}
+                        />
+                      </label>
+                      <select
+                        id="birth-house-system"
+                        value={houseSystem}
+                        onChange={(e) => setHouseSystem(e.target.value as HouseSystemMode)}
+                        className="h-10 w-full min-w-0 rounded-lg border bg-parchment-page px-2.5 text-sm text-parchment-ink focus:border-parchment-accent focus:outline-none"
+                      >
+                        <option value="WHOLE_SIGN">{tr('Rashi Samana')}</option>
+                        <option value="SRIPATI">{tr('Sripati')}</option>
+                        <option value="EQUAL">{tr('Bhava Samana')}</option>
+                      </select>
+                    </div>
+
+                    <div className="min-w-0">
+                      <label htmlFor="birth-dasha-year" className="mb-1 flex items-center gap-1.5 text-[13px] font-medium text-parchment-secondary">
+                        <span>{tr('Dasha Varsha')}</span>
+                        <InfoTip
+                          title={tr("Dasha Year Length")}
+                          align="right"
+                          description={tr("Saura Varsha uses the 365.2425-day Gregorian solar year (default); Savana Varsha uses a classical 360-day year.")}
+                        />
+                      </label>
+                      <select
+                        id="birth-dasha-year"
+                        value={String(dashaYearDays)}
+                        onChange={(e) =>
+                          setDashaYearDays(Number(e.target.value) === 360 ? 360 : 365.2425)
+                        }
+                        className="h-10 w-full min-w-0 rounded-lg border bg-parchment-page px-2.5 text-sm text-parchment-ink tabular-nums focus:border-parchment-accent focus:outline-none"
+                      >
+                        <option value="365.2425">{tr('Saura 365.24d')}</option>
+                        <option value="360">{tr('Savana 360d')}</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <label className="mt-3 flex cursor-pointer items-center justify-between gap-2 rounded-lg border bg-parchment-page px-3 py-2.5 text-[13px] text-parchment-secondary">
+                    <span className="flex items-center gap-1.5">
+                      <span>{tr('Rahu–Ketu 5th & 9th Drishti')}</span>
+                      <InfoTip
+                        title={tr("Chaya Graha Special Aspects")}
+                        description={tr("Per BPHS convention, toggles whether Rahu and Ketu cast full 5th and 9th house Parashara aspects in addition to the 7th.")}
+                      />
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={includeRahuKetuAspects}
+                      onChange={(e) => setIncludeRahuKetuAspects(e.target.checked)}
+                      className="h-4 w-4 shrink-0 accent-parchment-accent"
+                    />
+                  </label>
+                </details>
+
+                {errorMsg && (
+                  <div role="alert" className="rounded-lg border border-[#b91c1c]/25 bg-[#b91c1c]/5 p-3 text-xs text-[#b91c1c]">
+                    {errorMsg}
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={calculating}
+                  className="min-h-11 w-full rounded-lg bg-parchment-accent px-4 py-2.5 text-sm font-medium text-[#fdfbf7] transition-colors ease-craft hover:bg-parchment-accentHover disabled:opacity-50"
+                >
+                  {calculating ? tr('Computing Kundali') : tr('Calculate Janma Kundali')}
+                </button>
+              </fieldset>
+            </form>
+            <a className="birth-trust" href="#privacy"><ShieldCheck size={17} />{guide[language].privacyLink}</a>
+          </aside>
+          <SampleChartPanel busy={calculating} onOpen={() => void handleRunExampleChart()} />
+        </div>
+
+        <dialog ref={libraryRef} className="chart-library" aria-labelledby="workspace-library-title">
+          <div className="flex items-center justify-between gap-3 border-b pb-3">
+            <h2 id="workspace-library-title" className="font-serif text-2xl">{ui.saved}</h2>
+            <button type="button" className="rounded p-2" aria-label={ui.closeDialog} onClick={() => libraryRef.current?.close()}>
+              <X size={20} />
+            </button>
+          </div>
+          <div className="py-4">
             {savedCharts.length === 0 ? (
               <p className="text-xs text-parchment-muted">
                 {tr('No saved snapshots yet')}
@@ -860,7 +882,7 @@ export default function HoraWorkspacePage() {
                     <button
                       type="button"
                       disabled={calculating}
-                      onClick={() => handleLoadSaved(item.id)}
+                      onClick={() => { libraryRef.current?.close(); setShowForm(false); void handleLoadSaved(item.id); }}
                       className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-2 text-left text-xs"
                     >
                       <span
@@ -899,68 +921,15 @@ export default function HoraWorkspacePage() {
               </div>
             )}
           </div>
-        </aside>
+          <button type="button" className="library-create" onClick={newChart}><Plus size={17}/>{ui.newChart}</button>
+        </dialog>
 
-        {/* Main Analytical Workspace */}
-        <main ref={resultsRef} className="min-w-0 flex-1 scroll-mt-16 p-3 sm:p-5 lg:h-full lg:overflow-y-auto lg:overscroll-contain xl:p-6">
-          {/* Top-Level Jyotisha Module Bar */}
-          <nav
-            aria-label={tr('Jyotisha Workspace Modules')}
-            className="mb-6 flex flex-wrap items-center justify-between gap-3"
-          >
-            <div className="grid w-full grid-cols-2 gap-1 rounded-2xl border bg-parchment-card p-1.5 shadow-sm sm:grid-cols-4">
-              {(
-                [
-                  { id: 'KUNDALI', label: 'Janma Kundali', icon: Compass },
-                  { id: 'GOCHARA', label: 'Gochara (Transits)', icon: Orbit },
-                  { id: 'MILAN', label: 'Kundali Milan', icon: Users },
-                  { id: 'MUHURTHA', label: 'Muhurtha', icon: CalendarClock },
-                ] as const
-              ).map((item) => {
-                const Icon = item.icon;
-                const active = workspaceMode === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setWorkspaceMode(item.id)}
-                    className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-1.5 py-2 text-[13px] font-semibold transition-colors ease-craft xl:text-sm ${
-                      active
-                        ? 'text-parchment-accent'
-                        : 'text-parchment-secondary hover:bg-parchment-raised/60 hover:text-parchment-ink'
-                    }`}
-                  >
-                    <Icon className="h-4 w-4 shrink-0" strokeWidth={1.7} />
-                    <span>{tr(item.label)}</span>
-                    {item.id === 'MILAN' && savedCharts.length > 0 && (
-                      <span
-                        className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] leading-none tabular-nums ${
-                          active
-                            ? 'bg-[#f0c99d] text-[#70330e]'
-                            : 'bg-parchment-raised text-parchment-muted'
-                        }`}
-                      >
-                        {savedCharts.length}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            {snapshot && workspaceMode === 'GOCHARA' && (
-              <div className="flex items-center gap-2 rounded-lg border bg-parchment-card px-3 py-1.5 text-xs text-parchment-secondary">
-                <span className="text-parchment-muted">{tr('Active Kundali')}:</span>
-                <span className="font-medium text-parchment-ink">{chartName}</span>
-                <span className="font-mono text-[11px] text-parchment-muted">
-                  {tr('Janma Lagna')} · {tRashi(snapshot.lagna.rashi).primary}
-                </span>
-              </div>
-            )}
-          </nav>
-
-          {workspaceMode === 'GOCHARA' ? (
+        {!editing && calculating && (
+          <p className="flex items-center justify-center gap-3 py-24" role="status">
+            <LoaderCircle size={20} className="animate-spin text-parchment-accent" />{tr('Computing Kundali')}
+          </p>
+        )}
+        {!editing && !calculating && (workspaceMode === 'GOCHARA' ? (
             snapshot ? (
               <GocharaView
                 snapshot={snapshot}
@@ -975,6 +944,7 @@ export default function HoraWorkspacePage() {
                   {tr('Select a saved Kundali or calculate a natal chart first to evaluate current planetary transits and Vedha relative to your Janma Rashi.')}
                 </p>
                 <div className="mt-5 flex flex-wrap items-center gap-3">
+                  <button type="button" onClick={openForm} className="rounded-lg border bg-parchment-page px-4 py-2 text-sm font-medium">{tr('Go to Birth Details')}</button>
                   <button
                     type="button"
                     disabled={calculating}
@@ -1003,11 +973,7 @@ export default function HoraWorkspacePage() {
               savedCharts={savedCharts}
               savedSnapshots={localSnapshots}
               activeChartId={snapshot?.id}
-              onGoToBirthForm={() => {
-                setWorkspaceMode('KUNDALI');
-                setShowForm(true);
-                requestAnimationFrame(() => nameInputRef.current?.focus());
-              }}
+              onGoToBirthForm={newChart}
             />
           ) : workspaceMode === 'MUHURTHA' ? (
             <MuhurthaFinder
@@ -1029,14 +995,22 @@ export default function HoraWorkspacePage() {
                     : null
               }
             />
-          ) : !snapshot ? (
-            <HomeWelcomeView
-              calculating={calculating}
-              onCalculateCurrent={handleCalculateCurrent}
-              onRunExampleChart={handleRunExampleChart}
-            />
-          ) : (
-            <div key={snapshot.id} className="space-y-6 animate-craft-enter">
+          ) : snapshot ? (
+            <div key={snapshot.id} className="space-y-5 animate-craft-enter">
+              <div className="result-actions">
+                <div>
+                  <button onClick={() => openForm()}><PencilLine size={16} />{words.edit}</button>
+                  <button onClick={newChart}><Plus size={17} />{ui.newChart}</button>
+                </div>
+                <div>
+                  {([['chart', words.chart], ['planets', words.planets], ['dasha', words.dasha], ['reading', words.reading]] as const).map(([id, title]) =>
+                    <button key={id} onClick={() => {
+                      const section = document.getElementById(id);
+                      section?.scrollIntoView({ block: 'start' });
+                      section?.focus({ preventScroll: true });
+                    }}>{title}</button>)}
+                </div>
+              </div>
               {/* Native Header Strip */}
               <div className="flex flex-col gap-4 rounded-2xl border bg-parchment-card p-4 sm:flex-row sm:items-center sm:justify-between sm:p-6">
                 <div>
@@ -1099,10 +1073,10 @@ export default function HoraWorkspacePage() {
               />
 
               {/* Primary Visual Grid: Interactive SVG Kundali (2/3) + Janma Panchanga (1/3) */}
-              <div className="grid grid-cols-1 gap-6 xl:grid-cols-12 xl:items-start">
-                <div className="min-w-0 rounded-2xl border bg-parchment-card p-4 sm:p-6 xl:col-span-7">
+              <div id="chart" tabIndex={-1} className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+                <div className="min-w-0 rounded-2xl border bg-parchment-card p-4 sm:p-6 lg:col-span-7">
                   <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
-                    <div className="flex flex-wrap gap-1 rounded-xl border bg-parchment-raised p-1">
+                    <div className="grid w-full grid-cols-2 gap-1 rounded-xl border bg-parchment-raised p-1 sm:grid-cols-3">
                       {CHART_TABS.map((t) => (
                         <button
                           key={t.id}
@@ -1112,7 +1086,7 @@ export default function HoraWorkspacePage() {
                             if (styleMode === 'SKY') setStyleMode('SOUTH');
                             setChartTab(t.id);
                           }}
-                          className={`h-8 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors ease-craft ${
+                          className={`min-h-9 rounded-lg px-1.5 py-1 text-xs font-medium transition-colors ease-craft ${
                             chartTab === t.id && styleMode !== 'SKY'
                               ? 'bg-parchment-card text-parchment-ink shadow-sm'
                               : 'text-parchment-secondary hover:text-parchment-ink'
@@ -1123,7 +1097,7 @@ export default function HoraWorkspacePage() {
                       ))}
                     </div>
 
-                    <div className="flex shrink-0 rounded-xl border bg-parchment-raised p-1">
+                    <div className="flex max-w-full flex-wrap gap-1 rounded-xl border bg-parchment-raised p-1">
                       {(
                         [
                           { id: 'SOUTH', label: 'South' },
@@ -1253,7 +1227,7 @@ export default function HoraWorkspacePage() {
                 </div>
 
                 {/* Janma Panchanga & Namakarana */}
-                <div className="flex min-w-0 flex-col justify-between rounded-2xl border bg-parchment-card p-4 sm:p-5 xl:col-span-5">
+                <div className="flex min-w-0 flex-col justify-between rounded-2xl border bg-parchment-card p-4 sm:p-5 lg:col-span-5">
                   <div>
                     <div className="flex items-center justify-between border-b pb-3">
                       <div>
@@ -1494,10 +1468,16 @@ export default function HoraWorkspacePage() {
                   <span className="break-all">{tr('Snapshot ID')} · {snapshot.id}</span>
                 </div>
               </details>
+              <button type="button" className="mx-auto flex min-h-11 items-center gap-2 rounded-lg px-4 text-sm font-medium text-parchment-accent hover:underline"
+                onClick={() => {
+                  window.scrollTo(0, 0);
+                  document.querySelector<HTMLButtonElement>('.result-actions button')?.focus({ preventScroll: true });
+                }}>
+                {ui.back}<ArrowUp size={16} />
+              </button>
             </div>
-          )}
-        </main>
-      </div>
+          ) : null)}
+      </main>
 
       {/* Sliding Classical Rule Inspector Drawer */}
       {snapshot && (

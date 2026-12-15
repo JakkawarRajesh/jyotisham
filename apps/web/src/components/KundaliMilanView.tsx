@@ -84,7 +84,7 @@ export function KundaliMilanView({
       {savedCharts.length < 2 && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-parchment-page p-4 text-xs text-parchment-secondary">
           <span>
-            {tr('Calculate and save at least 2 charts in the sidebar (Saved Kundalis) to compare compatibility.')}
+            {tr('Save two birth charts in this browser to compare them.')}
           </span>
           {onGoToBirthForm && (
             <button

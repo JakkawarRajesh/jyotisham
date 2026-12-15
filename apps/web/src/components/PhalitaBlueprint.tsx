@@ -77,7 +77,7 @@ export function PhalitaBlueprint({
   }, [snapshot.id, language, useGemini]);
 
   return (
-    <section id="reading" lang={language} aria-busy={loading} className="min-w-0 rounded-2xl border bg-parchment-card p-4 sm:p-6">
+    <section id="reading" tabIndex={-1} lang={language} aria-busy={loading} className="min-w-0 rounded-2xl border bg-parchment-card p-4 sm:p-6">
       <div className="flex flex-col gap-4 border-b pb-5 md:flex-row md:items-center md:justify-between">
         <div>
           <h2 className="font-serif text-2xl font-normal text-parchment-ink">

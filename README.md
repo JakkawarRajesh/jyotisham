@@ -27,6 +27,8 @@ The dev command builds the shared packages and starts three services.
 
 ## Explore the app
 
+The home page includes an interactive sky wheel. Choose one of the twelve Rashis to see its emblem, ruling planet, element, and Nakshatras. Select a Nakshatra to highlight its stars. The chart guide and classical references explain what goes into a reading.
+
 ![Example chart with birth details, rising sign, Moon sign, current planetary period, and birth calendar](docs/images/workspace.webp)
 
 ### Create a birth chart
@@ -38,7 +40,7 @@ The dev command builds the shared packages and starts three services.
 
 ### Read and download a Kundali
 
-Choose a language in the global menu, then select **Download PDF**. You can switch languages and download the same chart again without recalculating it.
+Open **My charts** to revisit a saved chart. Use the shortcuts above the chart to jump to planetary strengths, Dasha periods, or the reading. Choose a language in the global menu, then select **Download PDF**. You can switch languages and download the same chart again without recalculating it.
 
 The PDF includes an illustrated chart with all twelve Rashis, the birth calendar, naming syllables, planetary positions, divisional signs, Dasha periods, Yogas, and a seven-section reading. The headings, chart labels, reading, bookmarks, and filename follow the selected language. Personal names and places without a known translation keep their original spelling.
 

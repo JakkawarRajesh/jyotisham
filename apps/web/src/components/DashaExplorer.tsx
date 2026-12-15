@@ -94,7 +94,7 @@ export function DashaExplorer({ snapshot }: DashaExplorerProps) {
   }
 
   return (
-    <section id="dasha" className="min-w-0 rounded-2xl border bg-parchment-card p-4 sm:p-6">
+    <section id="dasha" tabIndex={-1} className="min-w-0 rounded-2xl border bg-parchment-card p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
         <div className="min-w-0 flex-[1_1_22rem]">
           <h2 className="flex items-center gap-2 font-serif text-2xl font-normal text-parchment-ink">

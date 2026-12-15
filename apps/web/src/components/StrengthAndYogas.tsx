@@ -58,7 +58,7 @@ export function StrengthAndYogas({
   const savMax = Math.max(...activeSav, akMode === 'SODHITA' ? 12 : 35);
 
   return (
-    <section className="min-w-0 rounded-2xl border bg-parchment-card p-4 sm:p-6">
+    <section id="planets" tabIndex={-1} className="min-w-0 rounded-2xl border bg-parchment-card p-4 sm:p-6">
       <div className="flex flex-col gap-3 border-b pb-4 sm:flex-row sm:items-center sm:justify-between">
         <h2 className="font-serif text-2xl font-normal text-parchment-ink">
           {tr('Graha Bala & Yoga Vichara')}

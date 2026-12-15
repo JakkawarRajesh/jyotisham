@@ -28,24 +28,187 @@
   font-variant-numeric: tabular-nums;
 }
 
+.workspace {
+  --rule: #ded6ca;
+  --header-height: 73px;
+  --copper: #8c4219;
+  background: radial-gradient(ellipse 75% 530px at 50% 0%, #fffaf2, transparent), #f4f2ed;
+  overflow-wrap: anywhere;
+}
 .workspace-header {
-  background: #fffdf8;
+  background: #fffdf9f7;
   color: #392418;
-  border-bottom: 1px solid #e3d9c9;
-  box-shadow: 0 2px 9px #6e3b1308;
+  border-bottom: 1px solid var(--rule);
+  box-shadow: 0 2px 13px #52260906;
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  backdrop-filter: blur(12px);
 }
-.workspace-header select { background: #fffaf2; border-color: #dfd0be; color: #523522; }
-.workspace-header select:focus-visible { outline: 2px solid #ac5b29; }
-.workspace-header a { color: #894115; }
-.workspace main nav button[aria-pressed=true] {
-  color: #843a12;
-  background: #fbe9d4;
-  box-shadow: inset 0 0 0 1px #e8bf92;
+.workspace-header-inner, .workspace-logo, .workspace-tabs, .workspace-tabs button, .workspace-actions,
+.workspace-actions > button, .birth-trust, .back-to-chart, .result-actions,
+.result-actions > div, .result-actions button, .library-create, .sample-content button {
+  display: flex;
+  align-items: center;
 }
-.workspace main nav button[aria-pressed=true] svg { color: #994814; }
+.workspace-header-inner {
+  max-width: 1512px;
+  margin: auto;
+  min-height: calc(var(--header-height) - 1px);
+  padding: 0 clamp(16px,3.5vw,54px);
+  gap: 16px;
+  justify-content: space-between;
+}
+.workspace-logo { gap: 9px; }
+.workspace-logo svg { width: 37px; flex-shrink: 0; color: #a65318; }
 .workspace-brand {
   font: 600 clamp(23px, 2.2vw, 30px)/1.3 "Cormorant Garamond Variable", Georgia, serif;
   letter-spacing: -.035em;
+}
+.workspace-tabs { gap: clamp(8px,1.65vw,32px); align-self: stretch; }
+.workspace-tabs button, .workspace-actions > button {
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.32;
+  gap: 8px;
+  justify-content: center;
+  min-height: 42px;
+}
+.workspace-tabs button {
+  position: relative;
+  color: #50566a;
+  align-self: stretch;
+  transition: color .2s;
+  padding: 6px 5px;
+}
+.workspace-tabs button[aria-pressed=true], .workspace-tabs button:hover, .workspace-actions > button { color: var(--copper); }
+.workspace-tabs button[aria-pressed=true]::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 3px;
+  background: #a35021;
+  border-radius: 4px 4px 0 0;
+}
+.workspace-actions { gap: clamp(12px, 1.5vw, 22px); }
+.workspace-actions > button:hover { text-decoration: underline; text-underline-offset: 4px; }
+.library-count { font-variant-numeric: tabular-nums; font-size: 12px; padding: 2px 6px; background: #f6e9d9; border-radius: 20px; }
+.workspace a:focus-visible { outline: 2px solid #ac5b29; outline-offset: 3px; }
+.workspace-main { width: min(1280px,94vw); margin: 0 auto; padding-block: 26px 60px; }
+.workspace-main :is(#chart,#planets,#dasha,#reading,input,select) { scroll-margin-top: calc(var(--header-height) + 20px); }
+.workspace-main :is(#chart,#planets,#dasha,#reading):focus-visible { outline: 2px solid #b67536; outline-offset: 3px; }
+.birth-entry:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1.52fr) minmax(0, 1fr);
+  max-width: 1080px;
+  margin: clamp(8px, 4vh, 65px) auto 0;
+  border-radius: 24px;
+  box-shadow: 0 22px 60px #3b240c0b, 0 4px 14px #3b240c06;
+}
+#birth-panel { border-radius: 24px 0 0 24px; border: 1px solid var(--rule); padding: clamp(25px,3.1vw,48px); }
+.birth-heading h1 { font-size: clamp(30px,2.7vw,42px); line-height: 1.08; color: #18223d; }
+.birth-heading p { color: #626981; font-size: 15px; margin-top: 8px; }
+.birth-inputs { display: grid; gap: 17px; padding-top: 8px; }
+.birth-names { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: end; gap: 12px; }
+.birth-inputs > div, .birth-names > div { min-width: 0; }
+.birth-inputs label { color: #28304a; font-weight: 550; font-size: 14px; margin-bottom: 6px; }
+.birth-inputs input:not([type=radio]) { height: 46px; }
+#birth-offset { margin-top: -10px; }
+.birth-options { display: flex; justify-content: flex-end; }
+.birth-options button { min-height: 30px; color: var(--copper); }
+#birth-panel fieldset > details { margin-top: 12px; }
+.birth-datetime input:is([type=date],[type=time]) { padding-inline: 7px; }
+@media (max-width: 374px) {
+  .birth-datetime { grid-template-columns: minmax(0,1fr); }
+}
+@media (min-width: 991px) and (max-height: 800px) {
+  .birth-entry:not([hidden]) { margin-top: 0; }
+  #birth-panel { padding-block: 28px; }
+}
+@media (max-width: 639px) {
+  .birth-options button { font-size: 12px; }
+  #birth-panel .birth-datetime input { padding-inline: 5px; }
+}
+@media (max-width: 390px) {
+  .birth-heading h1 { font-size: 26px; }
+}
+#birth-panel button[type=submit] { border-radius: 11px; min-height: 48px; font-size: 15px; }
+.birth-trust { font-size: 13px; margin-top: 18px; color: #63594f; gap: 7px; justify-content: center; }
+.birth-trust svg { color: #99512a; flex-shrink: 0; }
+.birth-trust:hover, .back-to-chart:hover { text-decoration: underline; }
+.back-to-chart { gap: 7px; color: var(--copper); font-size: 14px; font-weight: 550; min-height: 36px; }
+.sample-panel {
+  border-radius: 0 24px 24px 0;
+  padding: 46px 24px;
+  background: radial-gradient(ellipse 80% 48% at 50% 31%, #e88f283b, transparent 74%),
+    linear-gradient(#05081970, #070b1c94 49%, #080c20d9 72%, #0a0e20a8),
+    url('/images/ghats.webp') 82% center/cover no-repeat, #090e24;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 30px;
+  color: #fffaf0;
+  text-align: center;
+}
+.sample-dial { position: relative; width: min(88%,290px); aspect-ratio: 1; filter: drop-shadow(0 0 18px #ffae3940); }
+.sample-dial svg, .sample-dial img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sample-dial img + img { inset: 26%; width: 48%; height: 48%; mix-blend-mode: screen; }
+.sample-content { max-width: 320px; }
+.sample-content h2 { font: 500 clamp(30px,2.8vw,42px)/1.14 'Cormorant Garamond Variable',Georgia,serif; }
+.sample-content p { font-size: 15px; color: #efebeb; line-height: 1.58; margin: 12px 0 25px; text-wrap: pretty; }
+.sample-content button {
+  border: 1px solid #fad398bd; color: #ffe0a7; background: #0b1024ba; margin: auto;
+  font-size: 14px; font-weight: 550; padding: 12px 20px; border-radius: 60px; gap: 14px;
+}
+.sample-content button:hover { background: #2c2433; border-color: #ffe0a7; }
+.chart-library { width: min(470px,92vw); max-height: 78svh; background: #fffdf9; border: 1px solid var(--rule); padding: 22px; border-radius: 20px; margin: auto; color: #18223d; }
+.chart-library::backdrop { background: #10152680; backdrop-filter: blur(5px); }
+.library-create { border-radius: 10px; justify-content: center; gap: 10px; background: var(--copper); color: white; padding: 12px; font-size: 14px; width: 100%; }
+.result-actions, .result-actions > div { flex-wrap: wrap; gap: 5px 16px; }
+.result-actions { justify-content: space-between; }
+.result-actions button { color: #555c71; font-size: 14px; font-weight: 550; gap: 7px; min-height: 36px; }
+.result-actions button:hover { color: var(--copper); text-decoration: underline; text-underline-offset: 4px; }
+.result-actions > div:first-child button { color: var(--copper); }
+@media (max-width: 1120px) {
+  .workspace-header-inner { padding: 0 2.5vw; }
+  .workspace-tabs { gap: 7px; }
+  .workspace-tabs button, .workspace-actions > button { font-size: 13px; gap: 5px; }
+}
+@media (max-width: 990px) {
+  .workspace { --header-height: 110px; }
+  .workspace-header-inner { flex-wrap: wrap; gap: 0; padding: 0 4vw; }
+  .workspace-actions { min-height: 60px; }
+  .workspace-tabs { order: 1; width: 100%; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 5px; border-top: 1px solid #f2e9dd; }
+  .workspace-tabs button { min-height: 48px; padding: 5px 0; }
+  .workspace-main { padding-block: 18px 50px; }
+  .birth-entry:not([hidden]) { grid-template-columns: minmax(0,1fr); max-width: 690px; margin-top: 4px; }
+  #birth-panel { border-radius: 20px 20px 0 0; }
+  .sample-panel { border-radius: 0 0 20px 20px; flex-direction: row-reverse; justify-content: space-between; text-align: left; padding: 25px 30px; gap: 15px; }
+  .sample-dial { width: min(30%,150px); flex-shrink: 0; }
+  .sample-content h2 { font-size: 28px; }
+  .sample-content p { margin: 8px 0 15px; font-size: 14px; }
+  .sample-content button { margin: 0; }
+}
+@media (max-width: 639px) {
+  .workspace { --header-height: 120px; }
+  .workspace-logo { gap: 6px; }
+  .workspace-logo svg { width: 30px; }
+  .workspace-actions { gap: 6px; }
+  .workspace-actions > button { padding: 0 6px; min-width: 38px; }
+  .workspace-tabs button { flex-direction: column; min-height: 58px; gap: 5px; font-size: 12px; }
+  .workspace-main { width: calc(100% - 24px); padding-top: 10px; }
+  .birth-names { grid-template-columns: 1fr; }
+  #birth-panel { padding: 22px 17px; }
+  .birth-inputs { padding: 0; gap: 14px; }
+  .birth-heading p { font-size: 14px; margin-top: 4px; }
+  .birth-inputs input:not([type=radio]) { height: 44px; }
+  .birth-trust { font-size: 12px; margin-top: 14px; }
+  .sample-panel { padding: 24px 19px; gap: 5px; }
+  .sample-content h2 { font-size: 24px; }
+  .sample-content button { justify-content: center; padding: 10px 12px; gap: 6px; font-size: 13px; }
+  .result-actions > div { gap: 0 12px; }
+  .result-actions button { font-size: 13px; }
 }
 .workspace :is(h1,h2,h3) { text-wrap: balance; }
 .workspace :is(h1,h2,h3):lang(en) { letter-spacing: -.02em; }
@@ -179,7 +342,7 @@
   }
 }
 
-/* Independent warm-parchment scrollbars for split sidebar and main panes */
+/* Match scrollbars to the workspace surfaces. */
 @media (min-width: 1024px) {
   aside,
   main {

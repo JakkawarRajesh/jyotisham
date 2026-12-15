@@ -8,14 +8,11 @@ import {
   type GrahaPosition,
 } from '@jyotisham/contracts';
 import { useLanguage } from '../i18n';
-import { chartLabels, localStarName } from './chartLabels';
+import { chartLabels } from './chartLabels';
 import {
-  GrahaEmblem,
   NAKSHATRA_STARS,
   RASHI_TRADITIONS,
-  RashiEmblem,
   TATTVA_STYLE,
-  TattvaBadge,
   renderRashiPaths,
 } from './VedicSymbols';
 
@@ -27,6 +24,8 @@ interface KhagolaStarWheelProps {
   hoveredRashi?: number | null;
   onHoverRashi?: (rashiIndex: number | null) => void;
   onSelectRashi?: (rashiIndex: number) => void;
+  activeNakshatra?: number | null;
+  onSelectNakshatra?: (rashiIndex: number, nakshatraIndex: number) => void;
   /** Controlled selected planet in natal mode */
   selectedPlanet?: string | null;
   hoveredPlanet?: string | null;
@@ -86,6 +85,20 @@ function angleDiff(a: number, b: number): number {
   return Math.abs(d);
 }
 
+// Each of the 27 equal arcs spans 13 degrees and 20 arcminutes.
+function starBoundary(index: number): string {
+  const minutes = index * 800;
+  return `${Math.floor(minutes / 60)}°${minutes % 60 ? (minutes % 60) + '′' : ''}`;
+}
+
+function centeredStarPattern(star: (typeof NAKSHATRA_STARS)[number]) {
+  const xs = star.stars.map(([x]) => x);
+  const ys = star.stars.map(([, y]) => y);
+  const x = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const y = (Math.min(...ys) + Math.max(...ys)) / 2;
+  return `translate(${CX - x * 180} ${CY - 28 - y * 125})`;
+}
+
 /** Deterministic background fixed stars inside sky field (hydration-safe) */
 const BACKGROUND_STARS = Array.from({ length: 78 }, (_, idx) => {
   const angle = ((idx * 137.508) % 360);
@@ -102,6 +115,8 @@ export function KhagolaStarWheel({
   hoveredRashi: externalHoveredRashi,
   onHoverRashi,
   onSelectRashi,
+  activeNakshatra,
+  onSelectNakshatra,
   selectedPlanet,
   hoveredPlanet: externalHoveredPlanet,
   onHoverPlanet,
@@ -109,12 +124,12 @@ export function KhagolaStarWheel({
   onSelectHouse,
   compact = false,
 }: KhagolaStarWheelProps) {
-  const { language, t: tr, tPlanet, tPlanetShort, tRashi, tHouseShort, tNakshatra, tNakshatraSymbol, tElement } = useLanguage();
+  const { language, t: tr, tPlanet, tPlanetShort, tRashi, tHouseShort, tNakshatra } = useLanguage();
   const [internalHoveredRashi, setInternalHoveredRashi] = useState<number | null>(null);
   const [hoveredNakshatra, setHoveredNakshatra] = useState<number | null>(null);
   const [internalHoveredPlanet, setInternalHoveredPlanet] = useState<string | null>(null);
 
-  const effectiveHoveredRashi = externalHoveredRashi ?? internalHoveredRashi;
+  const effectiveHoveredRashi = externalHoveredRashi === undefined ? internalHoveredRashi : externalHoveredRashi;
   const setHoveredRashi = (rashi: number | null) => {
     setInternalHoveredRashi(rashi);
     onHoverRashi?.(rashi);
@@ -176,9 +191,8 @@ export function KhagolaStarWheel({
   const ketuPlacement = plottedGrahas.find((p) => p.graha.planet === 'Ketu');
   const sunPlacement = plottedGrahas.find((p) => p.graha.planet === 'Sun');
 
-  const focusedNakshatraSpec = hoveredNakshatra
-    ? NAKSHATRA_STARS[hoveredNakshatra - 1]
-    : undefined;
+  const selectedStar = hoveredNakshatra ?? (focusedRashi === activeRashi ? activeNakshatra : null);
+  const focusedNakshatraSpec = selectedStar ? NAKSHATRA_STARS[selectedStar - 1] : undefined;
   const focusedNakshatraDef = hoveredNakshatra
     ? NAKSHATRAS[hoveredNakshatra - 1]
     : undefined;
@@ -195,10 +209,10 @@ export function KhagolaStarWheel({
 
   return (
     <div className="flex flex-col items-center">
-      <div className={`relative w-full ${compact ? 'max-w-[440px]' : 'max-w-[500px]'}`}>
+      <div className={`relative w-full ${!snapshot ? '' : compact ? 'max-w-[440px]' : 'max-w-[500px]'}`}>
         <svg
           viewBox="0 0 560 560"
-          className="h-auto w-full select-none rounded-2xl border border-[#1f1b16]/20 bg-[#181715]"
+          className={`h-auto w-full select-none ${snapshot ? 'rounded-2xl border border-[#1f1b16]/20 bg-[#181715]' : ''}`}
           role="img"
           aria-label={
             snapshot
@@ -207,6 +221,11 @@ export function KhagolaStarWheel({
           }
         >
           <defs>
+            {!snapshot && <radialGradient id="zodiac-sky" r="50%">
+              <stop stopColor="#313352" />
+              <stop offset=".48" stopColor="#121b35" />
+              <stop offset="1" stopColor="#090e20" />
+            </radialGradient>}
             <radialGradient id="khagola-space-bg" cx="50%" cy="50%" r="55%">
               <stop offset="0%" stopColor="#24211c" />
               <stop offset="70%" stopColor="#191714" />
@@ -226,7 +245,14 @@ export function KhagolaStarWheel({
           </defs>
 
           {/* Deep Obsidian Observatory Sky Field */}
-          <rect x="0" y="0" width="560" height="560" rx="14" fill="url(#khagola-space-bg)" />
+          {snapshot ? <rect x="0" y="0" width="560" height="560" rx="14" fill="url(#khagola-space-bg)" /> : (
+            <g fill="none" stroke="#eccb89">
+              <circle cx={CX} cy={CY} r="272" fill="url(#zodiac-sky)" strokeOpacity=".45" />
+              <circle cx={CX} cy={CY} r="268" strokeOpacity=".65" strokeDasharray="1 4" />
+              <circle cx={CX} cy={CY} r="149" strokeOpacity=".55" />
+              <circle cx={CX} cy={CY} r="143" strokeOpacity=".46" strokeDasharray="1 4" />
+            </g>
+          )}
 
           {/* Ambient Fixed Space Stars */}
           <g aria-hidden="true">
@@ -246,7 +272,7 @@ export function KhagolaStarWheel({
           <circle cx={CX} cy={CY} r="264" fill="none" stroke="#efe9df" strokeOpacity="0.16" strokeWidth="1" />
           <circle cx={CX} cy={CY} r="206" fill="none" stroke="#efe9df" strokeOpacity="0.18" strokeWidth="1" />
           <circle cx={CX} cy={CY} r="154" fill="none" stroke="#efe9df" strokeOpacity="0.14" strokeWidth="1" />
-          <circle cx={CX} cy={CY} r="62" fill="none" stroke="#efe9df" strokeOpacity="0.12" strokeWidth="0.75" strokeDasharray="2 3" />
+          {snapshot && <circle cx={CX} cy={CY} r="62" fill="none" stroke="#efe9df" strokeOpacity="0.12" strokeWidth="0.75" strokeDasharray="2 3" />}
 
           {/* Degree Tick Marks (every 5°) */}
           <g aria-hidden="true">
@@ -286,7 +312,7 @@ export function KhagolaStarWheel({
             const isAspected = activeAspectRashis.has(rashi.index);
             const tattvaColor = TATTVA_STYLE[rashi.tattva].hex;
 
-            const iconPos = polar(midDeg, 238);
+            const iconPos = polar(midDeg, snapshot ? 238 : 234);
             const textPos = polar(midDeg, 217);
             const tattvaArc = sectorPath(startDeg + 1, endDeg - 1, 261, 264);
 
@@ -294,8 +320,8 @@ export function KhagolaStarWheel({
               <g
                 key={rashi.index}
                 className="cursor-pointer"
-                onMouseEnter={() => setHoveredRashi(rashi.index)}
-                onMouseLeave={() => setHoveredRashi(null)}
+                onPointerEnter={e => { if (snapshot || e.pointerType !== 'touch') setHoveredRashi(rashi.index); }}
+                onPointerLeave={() => setHoveredRashi(null)}
                 onClick={() => {
                   onSelectRashi?.(rashi.index);
                   if (snapshot && houseNum) {
@@ -314,11 +340,11 @@ export function KhagolaStarWheel({
                 />
 
                 {/* Tattva rim arc */}
-                <path d={tattvaArc} fill={tattvaColor} fillOpacity={isFocused ? 0.95 : 0.65} className="pointer-events-none" />
+                <path d={tattvaArc} fill={snapshot ? tattvaColor : '#f7ce89'} fillOpacity={isFocused ? 0.95 : snapshot ? 0.65 : 0.23} className="pointer-events-none" />
 
                 {/* Bespoke Hindu Rashi Emblem */}
                 <g
-                  transform={`translate(${iconPos.x - 10}, ${iconPos.y - 10}) scale(0.84)`}
+                  transform={snapshot ? `translate(${iconPos.x - 10}, ${iconPos.y - 10}) scale(0.84)` : `translate(${iconPos.x - 22}, ${iconPos.y - 22}) scale(1.8333)`}
                   fill={isFocused || isLagnaRashi || isAspected ? '#fbbf24' : '#f7f4ee'}
                   fillOpacity={isFocused || isLagnaRashi || isAspected ? 0.98 : 0.88}
                   className="pointer-events-none"
@@ -327,7 +353,7 @@ export function KhagolaStarWheel({
                 </g>
 
                 {/* Short identifier / house label */}
-                <text
+                {snapshot && <text
                   x={textPos.x}
                   y={textPos.y + 3}
                   textAnchor="middle"
@@ -336,7 +362,7 @@ export function KhagolaStarWheel({
                   fillOpacity={isFocused || isLagnaRashi ? 0.95 : 0.72}
                 >
                   {snapshot && houseNum !== null ? `${tHouseShort(houseNum)}·${tRashi(rashi.index).short}` : tRashi(rashi.index).short}
-                </text>
+                </text>}
               </g>
             );
           })}
@@ -345,9 +371,13 @@ export function KhagolaStarWheel({
           {NAKSHATRA_STARS.map((nak) => {
             const startDeg = (nak.index - 1) * NAKSHATRA_SPAN_DEG;
             const endDeg = startDeg + NAKSHATRA_SPAN_DEG;
-            const nakRashi = Math.min(12, Math.floor((startDeg + NAKSHATRA_SPAN_DEG / 2) / 30) + 1);
-            const isNakHovered = hoveredNakshatra === nak.index;
-            const isParentFocused = focusedRashi === nakRashi;
+            // A star group can span two signs. Keep the chosen sign when it
+            // shares any of the group's four quarters, even a single one.
+            const inSign = (id: number) => (nak.index - 1) * 4 < id * 9 && nak.index * 4 > (id - 1) * 9;
+            const nakRashi = !snapshot && activeRashi && inSign(activeRashi) ? activeRashi
+              : Math.min(12, Math.floor((startDeg + NAKSHATRA_SPAN_DEG / 2) / 30) + 1);
+            const isNakHovered = selectedStar === nak.index;
+            const isParentFocused = snapshot ? focusedRashi === nakRashi : inSign(focusedRashi);
             const isMoonNak = snapshot?.panchanga.nakshatra.index === nak.index;
             const isHighlighted = isNakHovered || isParentFocused || isMoonNak;
 
@@ -361,14 +391,16 @@ export function KhagolaStarWheel({
               <g
                 key={nak.index}
                 className="cursor-pointer"
-                onMouseEnter={() => {
+                onPointerEnter={e => {
+                  if (!snapshot && e.pointerType === 'touch') return;
                   setHoveredNakshatra(nak.index);
                   setHoveredRashi(nakRashi);
                 }}
-                onMouseLeave={() => {
+                onPointerLeave={() => {
                   setHoveredNakshatra(null);
                   setHoveredRashi(null);
                 }}
+                onClick={() => onSelectNakshatra?.(nakRashi, nak.index)}
               >
                 <path
                   d={sectorPath(startDeg, endDeg, 154, 206)}
@@ -622,61 +654,40 @@ export function KhagolaStarWheel({
               })}
             </g>
           ) : (
-            /* EXPLORER MODE (Home Page): Inner Earth & Selected Constellation Center */
-            <g>
-              {/* Subtle Zodiac Crosshairs */}
-              <line x1={CX} y1={CY - 146} x2={CX} y2={CY + 146} stroke="#efe9df" strokeOpacity="0.1" strokeDasharray="2 4" />
-              <line x1={CX - 146} y1={CY} x2={CX + 146} y2={CY} stroke="#efe9df" strokeOpacity="0.1" strokeDasharray="2 4" />
-
-              {(() => {
-                const activeInfo = RASHI_TRADITIONS[focusedRashi - 1];
-                return (
-                  <g>
-                    <circle
-                      cx={CX}
-                      cy={CY}
-                      r="62"
-                      fill="#1c1a17"
-                      stroke="#d97706"
-                      strokeOpacity="0.45"
-                      strokeWidth="1.1"
-                    />
-                    <g
-                      transform={`translate(${CX - 18}, ${CY - 42}) scale(1.5)`}
-                      fill="#fbbf24"
-                    >
-                      {renderRashiPaths(activeInfo.index)}
+            <g className="pointer-events-none" textAnchor="middle">
+              {Array.from({ length: 12 }, (_, i) => (
+                <path key={i} transform={`rotate(${i * 30} 280 280)`}
+                  d="M280 142l3 7-3 7-3-7Z" fill="#ffe2a5" fillOpacity=".7" />
+              ))}
+              {focusedNakshatraSpec ? (
+                <g transform={centeredStarPattern(focusedNakshatraSpec)}>
+                  {focusedNakshatraSpec.links.map(([a, b]) => {
+                    const [x, y] = focusedNakshatraSpec.stars[a];
+                    const [u, v] = focusedNakshatraSpec.stars[b];
+                    return <line key={`${a}-${b}`} x1={x * 180} y1={y * 125} x2={u * 180}
+                      y2={v * 125} stroke="#f7ce89" strokeOpacity=".75" strokeWidth="2" />;
+                  })}
+                  {focusedNakshatraSpec.stars.map(([x, y, mag], i) => (
+                    <g key={i} transform={`translate(${x * 180} ${y * 125})`}>
+                      <circle r={mag * 4.5} fill="#efb464" fillOpacity=".17" />
+                      <circle r={mag * 1.9} fill="#fff0c9" />
                     </g>
-                    <text
-                      x={CX}
-                      y={CY + 12}
-                      textAnchor="middle"
-                      fill="#f7f4ee"
-                      className="font-serif text-[17px] font-normal"
-                    >
-                      {tRashi(activeInfo.index).primary}
-                    </text>
-                    <text
-                      x={CX}
-                      y={CY + 28}
-                      textAnchor="middle"
-                      fill="#d6cfc2"
-                      className="font-mono text-[9.5px]"
-                    >
-                      {language === 'en' ? `${tRashi(activeInfo.index).emblem} · ${activeInfo.englishName}` : tRashi(activeInfo.index).emblem}
-                    </text>
-                    <text
-                      x={CX}
-                      y={CY + 44}
-                      textAnchor="middle"
-                      fill="#f59e0b"
-                      className="font-mono text-[8.5px]"
-                    >
-                      {(focusedRashi - 1) * 30}°–{focusedRashi * 30}° · {tElement(activeInfo.tattva).label}
-                    </text>
-                  </g>
-                );
-              })()}
+                  ))}
+                </g>
+              ) : (
+                <g transform="translate(224 195) scale(4.6667)">
+                  {renderRashiPaths(focusedRashi)}
+                </g>
+              )}
+              <text x={CX} y={CY + 63} fontSize={selectedStar ? 21 : 29}
+                fill="#fff8e9" fontFamily="var(--serif)" fontWeight="600">
+                {focusedNakshatraSpec ? tNakshatra(focusedNakshatraSpec.name) : tRashi(focusedRashi).primary}
+              </text>
+              <text x={CX} y={CY + 91} fontSize="20" fill="#f7ce89">
+                {selectedStar
+                  ? `${starBoundary(selectedStar - 1)} – ${starBoundary(selectedStar)}`
+                  : `${(focusedRashi - 1) * 30}° – ${focusedRashi * 30}°`}
+              </text>
             </g>
           )}
         </svg>
@@ -713,29 +724,7 @@ export function KhagolaStarWheel({
             )}
           </div>
         </div>
-      ) : (
-        <div className="mt-3 flex min-h-[40px] items-center justify-center text-xs text-parchment-secondary">
-          {focusedNakshatraSpec && focusedNakshatraDef ? (
-            <div className="inline-flex h-9 max-w-full items-center gap-2 whitespace-nowrap rounded-lg border bg-parchment-page px-3">
-              <GrahaEmblem planet={focusedNakshatraDef.dashaLord} size={14} className="text-parchment-accent" />
-              <span className="font-medium text-parchment-ink">
-                #{focusedNakshatraSpec.index} {tNakshatra(focusedNakshatraSpec.name)}
-              </span>
-              <span className="text-parchment-muted">·</span>
-              <span className="truncate">{tNakshatraSymbol(focusedNakshatraSpec.index, focusedNakshatraSpec.classicalSymbol)}</span>
-              <span className="hidden text-parchment-muted sm:inline">({localStarName(focusedNakshatraSpec.brightStar, language)})</span>
-            </div>
-          ) : (
-            <div className="inline-flex h-9 max-w-full items-center gap-2 whitespace-nowrap rounded-lg border bg-parchment-page px-3">
-              <RashiEmblem rashi={focusedRashi} size={15} className="text-parchment-accent" />
-              <span className="truncate">
-                {tr('Hover sectors or stars to preview alignment · click to select')}
-              </span>
-              <TattvaBadge tattva={RASHI_TRADITIONS[focusedRashi - 1].tattva} compact />
-            </div>
-          )}
-        </div>
-      )}
+      ) : null}
     </div>
   );
 }
